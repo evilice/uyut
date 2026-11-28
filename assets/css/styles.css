@@ -28,7 +28,7 @@ button{cursor:pointer}
 .burger i:last-child{top:26px}
 .burger[aria-expanded="true"] i:first-child{transform:translateY(4.5px) rotate(45deg)}
 .burger[aria-expanded="true"] i:last-child{transform:translateY(-4.5px) rotate(-45deg)}
-.mobile-menu{display:none;position:absolute;top:100%;left:0;right:0;max-height:calc(100dvh - var(--header-h));overflow:auto;padding:8px 28px 24px;background:var(--paper);border-top:1px solid var(--line);box-shadow:var(--shadow-card)}
+.mobile-menu{display:none;position:absolute;top:100%;left:0;right:0;max-height:calc(100dvh - var(--header-h));overflow:auto;overscroll-behavior:contain;padding:8px 28px 24px;background:var(--paper);border-top:1px solid var(--line);box-shadow:var(--shadow-card)}
 .mobile-menu.open{display:block}
 .mobile-menu a{display:block;padding:12px 0;border-bottom:1px solid var(--line);font-size:var(--fs-m)}
 .mobile-phone{font-weight:700;color:var(--gold-text)}
@@ -262,6 +262,71 @@ html:not(.js) .card-actions,html.reveal-fallback .card-actions{display:none}
 .hero-card-main:before{content:none}
 .hero-original-logo{display:block;margin:0 auto}
 .hero-orbit-a{right:-340px}
+/* --- Новогодний слой: виден только при классе .ny на <html>. --- */
+.ny-header-decor,.ny-hero-decor,.ny-ornaments,.ny-catalog-decor,.ny-mobile-greeting,.ny-card-snow,.ny-card-tag,.ny-card-greeting,.ny-card-stamp,.ny-gift-snow,.ny-gift-seal,.ny-cert-glow,.ny-cert-snow,.ny-cert-bow,.ny-cert-tag,.ny-cert-stamp{display:none}
+.ny .ny-header-decor,.ny .ny-hero-decor,.ny .ny-ornaments,.ny .ny-catalog-decor,.ny .ny-card-snow,.ny .ny-card-tag,.ny .ny-card-greeting,.ny .ny-gift-snow,.ny .ny-cert-glow,.ny .ny-cert-snow,.ny .ny-cert-bow,.ny .ny-cert-tag{display:block}
+.ny .ny-card-stamp,.ny .ny-gift-seal,.ny .ny-cert-stamp{display:grid}
+.ny .header-inner{position:relative;z-index:1}
+/* Шапка */
+.ny .ny-header-decor{position:absolute;inset:0;z-index:0;pointer-events:none}
+.ny .ny-garland{position:absolute;height:30px;pointer-events:none;background-image:radial-gradient(circle at 50% 55%,var(--white) 0 1.8px,var(--gold) 2.4px,transparent 3.6px);background-repeat:repeat-x;background-size:54px 100%;filter:drop-shadow(0 0 4px rgba(217,186,120,.35));opacity:.7;animation:ny-twinkle 7s ease-in-out infinite}
+.ny .ny-garland:before{content:'';position:absolute;left:0;right:0;top:50%;height:1px;background:linear-gradient(90deg,transparent,rgba(217,186,120,.5) 10%,rgba(217,186,120,.5) 90%,transparent)}
+.ny .ny-header-garland{left:0;right:0;bottom:-12px;height:24px;background-size:46px 100%;opacity:.8}
+.ny .ny-header-branch{position:absolute;left:max(14px,calc(50% - 604px));bottom:-24px;width:148px;height:auto;opacity:.85}
+.ny .ny-header-tag{position:absolute;top:calc(100% + 4px);right:max(34px,calc(50% - 556px));width:46px;height:58px;padding-top:12px;background:linear-gradient(160deg,var(--white),var(--sand));color:var(--gold-text);font:600 var(--fs-base)/1 var(--serif);text-align:center;transform:rotate(-4deg);clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),50% 100%,0 calc(100% - 8px));box-shadow:0 6px 16px rgba(0,35,27,.14)}
+.ny .ny-header-tag:before{content:'';position:absolute;left:50%;top:-22px;width:1px;height:22px;background:rgba(143,106,43,.5)}
+.ny .ny-header-tag:after{content:'';position:absolute;left:50%;top:6px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--paper);box-shadow:0 0 0 1px rgba(125,95,39,.45)}
+/* Первый экран */
+.ny .ny-hero-decor{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.ny .ny-hero-decor:before{content:'';position:absolute;inset:0;box-shadow:inset 0 0 150px rgba(0,44,36,.4)}
+.ny .ny-hero-decor:after{content:'';position:absolute;right:6%;top:8%;width:60%;height:70%;background:radial-gradient(ellipse closest-side,rgba(217,186,120,.2),transparent 65%)}
+.ny .ny-snow{position:absolute;inset:-20% 0;background-image:radial-gradient(circle at 30% 20%,rgba(255,253,248,.9) 0 1.4px,transparent 2px),radial-gradient(circle at 70% 50%,rgba(255,253,248,.75) 0 1.1px,transparent 1.7px),radial-gradient(circle at 15% 70%,rgba(255,253,248,.65) 0 1.2px,transparent 1.8px),radial-gradient(circle at 55% 85%,rgba(255,253,248,.55) 0 1px,transparent 1.6px),radial-gradient(circle at 85% 10%,rgba(255,253,248,.5) 0 .9px,transparent 1.5px);background-repeat:repeat;background-size:420px 420px,560px 560px,700px 700px,520px 520px,820px 820px;opacity:.6;animation:ny-snow-fall 26s linear infinite}
+.ny .ny-garland-hero-a{right:0;top:42px;width:58%;transform:rotate(-1.5deg)}
+.ny .ny-garland-hero-b{right:7%;top:112px;width:38%;transform:rotate(2.5deg);opacity:.55}
+.ny .ny-garland-hero-a,.ny .ny-garland-hero-b{-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.ny .ny-ornaments{position:absolute;left:-46px;top:104px;width:130px;height:300px;z-index:0;pointer-events:none}
+.ny .ny-ornament{position:absolute;display:block;filter:drop-shadow(0 10px 14px rgba(0,0,0,.22))}
+.ny .ny-ornament svg{display:block;width:100%;height:auto;overflow:visible}
+.ny .ny-ornament:before{content:'';position:absolute;left:50%;bottom:100%;width:1px;height:110px;background:linear-gradient(transparent,rgba(217,186,120,.45))}
+.ny .ny-ornament-a{left:38px;top:20px;width:46px}
+.ny .ny-ornament-b{left:0;top:96px;width:36px}
+.ny .ny-ornament-c{left:66px;top:168px;width:30px}
+.ny .hero-card-main{z-index:1;box-shadow:var(--shadow-float),inset 0 0 0 1px rgba(217,186,120,.35),0 0 55px rgba(217,186,120,.16)}
+.ny .hero-card-main:after{content:'';position:absolute;inset:10px;border:1px solid rgba(217,186,120,.5);pointer-events:none;z-index:1}
+.ny .ny-card-snow{position:absolute;left:0;right:0;top:0;height:16px;background:radial-gradient(circle at 8px 0,var(--white) 0 6px,transparent 7px) 0 0/20px 16px repeat-x;opacity:.9;z-index:2;pointer-events:none}
+.ny .ny-card-tag{position:absolute;right:15px;top:15px;z-index:3;width:42px;height:54px;padding-top:9px;background:linear-gradient(160deg,var(--white),var(--sand));color:var(--gold-text);font:600 var(--fs-m)/1 var(--serif);text-align:center;transform:rotate(6deg);pointer-events:none;clip-path:polygon(0 0,100% 0,100% calc(100% - 7px),50% 100%,0 calc(100% - 7px));box-shadow:0 4px 10px rgba(0,35,27,.15),inset 0 0 0 1px rgba(143,106,43,.3)}
+.ny .ny-card-tag:before{content:'';position:absolute;left:50%;top:5px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--cream);box-shadow:0 0 0 1px rgba(125,95,39,.45)}
+.ny .ny-card-greeting{position:absolute;left:18px;right:18px;top:50px;z-index:2;text-align:center;text-transform:uppercase;letter-spacing:.13em;font:700 var(--fs-2xs)/1.45 var(--sans);color:var(--gold-text)}
+.ny .ny-card-stamp{position:absolute;left:14px;bottom:41px;z-index:0;width:64px;height:64px;border-radius:50%;display:grid;place-content:center;text-align:center;color:var(--gold-text);font:700 var(--fs-2xs)/1.2 var(--sans);text-transform:uppercase;letter-spacing:.08em;transform:rotate(-9deg);opacity:.7;pointer-events:none;box-shadow:inset 0 0 0 1px rgba(125,95,39,.55),inset 0 0 0 3px var(--cream),inset 0 0 0 4px rgba(125,95,39,.3)}
+.ny .ny-card-stamp b{display:block;font:600 var(--fs-m)/1 var(--serif);letter-spacing:.04em}
+/* Каталог */
+.ny .workshops{position:relative}
+.ny .workshops>.wrap{position:relative;z-index:1}
+.ny .ny-catalog-decor{position:absolute;left:0;right:0;top:0;height:260px;z-index:0;pointer-events:none;overflow:hidden}
+.ny .ny-catalog-snow{position:absolute;left:0;right:0;top:0;height:8px;background:radial-gradient(circle at 8px 0,var(--white) 0 4px,transparent 5px) 0 0/20px 8px repeat-x;opacity:.16;pointer-events:none}
+.ny .ny-catalog-garland{left:0;right:0;top:6px;height:24px;background-size:48px 100%;opacity:.55}
+.ny .ny-catalog-glow{position:absolute;left:0;right:0;top:0;height:240px;background:linear-gradient(to bottom,rgba(217,186,120,.14),transparent);pointer-events:none}
+.ny .work-card:after{content:'';position:absolute;inset:0;border:1px solid rgba(217,186,120,.4);border-radius:4px;pointer-events:none;z-index:3}
+.ny .work-visual:after{content:'';position:absolute;right:20px;bottom:12px;width:76px;height:76px;background:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Cpath%20d='M50%208V92M14%2029L86%2071M86%2029L14%2071M50%208L42%2018M50%208L58%2018M50%2092L42%2082M50%2092L58%2082M14%2029L25%2028M14%2029L19%2039M86%2071L75%2072M86%2071L81%2061M86%2029L75%2030M86%2029L81%2039M14%2071L25%2070M14%2071L19%2061'%20fill='none'%20stroke='%23d9ba78'%20stroke-width='3'%20stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;opacity:.14;pointer-events:none}
+/* Праздники */
+.ny .event-feature{box-shadow:inset 0 0 0 1px rgba(217,186,120,.3)}
+.ny .event-feature:after{content:'';position:absolute;inset:12px;border:1px solid rgba(217,186,120,.18);pointer-events:none}
+.ny .ny-gift-seal{position:absolute;right:24px;top:24px;z-index:2;width:66px;height:66px;border-radius:50%;display:grid;place-content:center;text-align:center;background:radial-gradient(circle at 35% 30%,var(--gold),var(--gold-display));color:var(--green-deep);font:700 var(--fs-2xs)/1.1 var(--sans);letter-spacing:.14em;text-transform:uppercase;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,.25),inset 0 0 0 3px rgba(0,44,36,.14)}
+.ny .ny-gift-seal b{display:block;margin-top:3px;font:600 var(--fs-lg)/1 var(--serif)}
+.ny .ny-gift-snow{position:absolute;left:20px;top:13px;color:rgba(255,253,248,.18);font-size:var(--fs-xl);letter-spacing:10px;pointer-events:none;font-variant-emoji:text;filter:grayscale(1)}
+/* Сертификат */
+.ny .cert-photo-visual picture>img{box-shadow:var(--shadow-float),0 0 0 1px rgba(217,186,120,.55),0 0 0 9px var(--green-deep),0 0 0 10px rgba(217,186,120,.4),0 0 70px 18px rgba(217,186,120,.12)}
+.ny .ny-cert-glow{position:absolute;left:50%;top:50%;width:92%;height:80%;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(ellipse closest-side,rgba(217,186,120,.22),transparent 65%);pointer-events:none}
+.ny .ny-cert-snow{position:absolute;inset:0;background-image:radial-gradient(circle at 30% 20%,rgba(255,253,248,.8) 0 1.2px,transparent 1.8px),radial-gradient(circle at 70% 60%,rgba(255,253,248,.6) 0 1px,transparent 1.6px),radial-gradient(circle at 20% 80%,rgba(255,253,248,.5) 0 .9px,transparent 1.5px);background-repeat:repeat;background-size:420px 420px,560px 560px,700px 700px;opacity:.35;pointer-events:none;animation:ny-snow-fall 30s linear infinite}
+.ny .ny-cert-tag{position:absolute;z-index:3;top:-12px;right:max(-6px,calc(50% - 238px));width:44px;height:56px;padding-top:11px;background:linear-gradient(160deg,var(--white),var(--sand));color:var(--gold-text);font:600 var(--fs-m)/1 var(--serif);text-align:center;transform:rotate(5deg);pointer-events:none;clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),50% 100%,0 calc(100% - 8px));box-shadow:0 6px 14px rgba(0,0,0,.25),inset 0 0 0 1px rgba(143,106,43,.3)}
+.ny .ny-cert-tag:before{content:'';position:absolute;left:50%;top:6px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--green-deep);box-shadow:0 0 0 1px rgba(125,95,39,.45)}
+.ny .ny-cert-stamp{position:absolute;z-index:3;bottom:-10px;left:max(-6px,calc(50% - 238px));width:72px;height:72px;border-radius:50%;display:grid;place-content:center;text-align:center;background:rgba(0,44,36,.55);color:var(--gold);font:700 var(--fs-2xs)/1.2 var(--sans);text-transform:uppercase;letter-spacing:.08em;transform:rotate(-9deg);pointer-events:none;box-shadow:inset 0 0 0 1px rgba(217,186,120,.6),inset 0 0 0 3px rgba(0,44,36,.55),inset 0 0 0 4px rgba(217,186,120,.35)}
+.ny .ny-cert-stamp b{display:block;font:600 var(--fs-m)/1 var(--serif);letter-spacing:.04em}
+.ny .ny-cert-bow{position:absolute;z-index:4;top:-28px;left:50%;width:90px;transform:translateX(-50%);filter:drop-shadow(0 6px 8px rgba(0,0,0,.2));pointer-events:none}
+.ny .ny-cert-bow svg{display:block;width:100%;height:auto}
+@keyframes ny-twinkle{0%,100%{opacity:.55}50%{opacity:.88}}
+@keyframes ny-snow-fall{from{background-position:0 0,0 0,0 0,0 0,0 0}to{background-position:0 420px,0 560px,0 700px,0 520px,0 820px}}
+
 /* --- Медиазапросы: по одному блоку на брейкпоинт, от широкого к узкому. --- */
 
 @media(max-width:1050px){
@@ -280,6 +345,7 @@ html:not(.js) .card-actions,html.reveal-fallback .card-actions{display:none}
   .event-feature{grid-row:span 2}
   .cert-grid{display:flex;flex-direction:column-reverse;gap:60px}
   .contact-grid{grid-template-columns:1fr;gap:60px}
+  .ny .ny-ornaments{display:none}
 }
 
 @media(max-width:900px){
@@ -419,6 +485,29 @@ html:not(.js) .card-actions,html.reveal-fallback .card-actions{display:none}
   .button{min-height:46px;padding:12px 17px}
   .rating-inner{align-items:flex-start;flex-direction:column}
   .rating-widget{align-self:flex-start}
+  .ny .ny-header-tag{display:none}
+  .ny .ny-header-branch{display:none}
+  .ny .ny-header-garland{background-size:40px 100%}
+  .ny .ny-garland-hero-a{top:26px;width:78%}
+  .ny .ny-garland-hero-b{display:none}
+  .ny .ny-catalog-garland{background-size:42px 100%;opacity:.5}
+  .ny .ny-catalog-decor{height:190px}
+  .ny .ny-catalog-glow{height:170px}
+  .ny .work-visual:after{right:14px;bottom:10px;width:64px;height:64px}
+  .ny .ny-snow{opacity:.4;animation:none}
+  .ny .ny-cert-snow{animation:none}
+  .ny .hero-card-main:after{inset:7px}
+  .ny .ny-card-greeting,.ny .ny-card-stamp{display:none}
+  .ny .ny-mobile-greeting{display:block;position:absolute;left:0;right:0;top:-22px;text-align:center;text-transform:uppercase;letter-spacing:.14em;font:700 var(--fs-2xs)/1.4 var(--sans);color:var(--gold)}
+  .ny .ny-card-tag{right:11px;top:11px;width:36px;height:46px;padding-top:8px;font-size:var(--fs-s)}
+  .ny .ny-card-snow{height:13px;background-size:17px 13px}
+  .ny .ny-gift-seal{right:18px;top:18px;width:52px;height:52px;font-size:var(--fs-2xs)}
+  .ny .ny-gift-seal b{font-size:var(--fs-m)}
+  .ny .ny-gift-snow{left:16px;top:10px;font-size:var(--fs-lg)}
+  .ny .ny-cert-bow{display:none}
+  .ny .ny-cert-tag{right:max(-4px,calc(50% - 238px));width:38px;height:48px;padding-top:9px;font-size:var(--fs-s)}
+  .ny .ny-cert-stamp{left:max(-4px,calc(50% - 238px));width:58px;height:58px;font-size:var(--fs-2xs)}
+  .ny .ny-cert-stamp b{font-size:var(--fs-s)}
 }
 
 @media(max-width:380px){
@@ -428,6 +517,8 @@ html:not(.js) .card-actions,html.reveal-fallback .card-actions{display:none}
   .work-visual{aspect-ratio:1/1;height:auto;min-height:0}
   .work-visual img{height:100%;min-height:0}
   .hero-orbit-a{right:-270px}
+  .ny .ny-card-tag{width:32px;height:42px;padding-top:7px;font-size:var(--fs-s)}
+  .ny .ny-garland{opacity:.6}
 }
 
 @media(max-width:360px){
@@ -439,4 +530,5 @@ html:not(.js) .card-actions,html.reveal-fallback .card-actions{display:none}
   .reveal,.progress,.button,.work-card,.guest-photo img,.about-real-photos figure img,.work-card:hover .work-visual img{transition:none}
   html.js:not(.reveal-fallback) .reveal:not(.visible){opacity:1;transform:none}
   .button:hover,.work-card:hover,.guest-photo:hover img,.guest-photo:focus-visible img,.about-real-photos figure:hover img,.work-card:hover .work-visual img{transform:none}
+  .ny .ny-garland,.ny .ny-snow,.ny .ny-cert-snow{animation:none}
 }

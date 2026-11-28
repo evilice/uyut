@@ -19,7 +19,9 @@ function closeDetail(){if(detail.open)detail.close()}
 // Esc и showModal закрывают диалог сами, минуя наши функции. Блокировку прокрутки
 // пересчитываем по факту «открыт ли хоть один диалог», иначе переход
 // «описание -> запись» снимал бы lock, когда вторая модалка уже открыта.
-function syncScrollLock(){const lightbox=document.getElementById('guestLightbox');document.body.classList.toggle('lock',modal.open||detail.open||!!lightbox?.open||mobile.classList.contains('open'))}
+// Меню — выпадающее, а не модальное: body.lock ломает sticky-шапку на мобильных,
+// поэтому блокировка считается только по диалогам и лайтбоксу.
+function syncScrollLock(){const lightbox=document.getElementById('guestLightbox');document.body.classList.toggle('lock',modal.open||detail.open||!!lightbox?.open)}
 // Браузер при showModal() ставит фокус на первый скроллируемый внутренний блок
 // (.modal-card), из-за чего скринридер не объявляет заголовок диалога.
 function focusDialog(d){(d.querySelector('[autofocus]')||d).focus({preventScroll:true})}
