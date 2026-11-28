@@ -17,6 +17,7 @@ node tools/tests/test-adapted.mjs       # картинки, CLS, модалки,
 node tools/tests/test-catalog.mjs       # статический каталог, data-i, шаги в модалке
 CASE=blocked node tools/tests/test-catalog.mjs   # catalog.js заблокирован
 node tools/tests/test-nojs.mjs          # JS полностью отключён
+node tools/tests/test-mobile-menu.mjs   # мобильное меню: sticky-шапка и видимость при прокрутке
 ```
 
 ## Матрица стилей (пункт 7)
@@ -33,8 +34,7 @@ node tools/tests/css-matrix.mjs compare /tmp/css-before.json /tmp/css-after.json
 
 Два прогона одной версии обязаны дать 0 расхождений, иначе шум (шрифты, ленивые
 картинки) — тогда сравнение ничего не доказывает. Ширины включают ±1px вокруг всех
-брейкпоинтов (360/380/650/700/900/1050) и канонические 320/360/390/414/768/1024/1280/1440/1920
-из `docs/10-design-rules.md` §6.
+брейкпоинтов (360/380/650/700/900/1050) и канонические 320/360/390/414/768/1024/1280/1440/1920.
 
 `CDP_URL` переопределяет адрес (по умолчанию `http://127.0.0.1:8899/index.html`),
 `CHROME` — путь к Chromium (по умолчанию `/snap/bin/chromium`).
@@ -51,7 +51,7 @@ SHOT_OUT=/tmp/uyut-shots SHOT_TAG=before \
 
 Ширины: `SHOT_W=1920`, `1280`, `768`, `390`. `SHOT_OUT` и `SHOT_TAG` задают каталог
 и префикс файла `before-1920.png`. `760` — историческая ширина старых замеров;
-для новых проверок используйте `768` (канонический список — `docs/10-design-rules.md` §6).
+для новых проверок используйте `768`.
 
 Сравнение:
 
