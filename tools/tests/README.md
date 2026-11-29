@@ -16,11 +16,29 @@ PORT=8899 npm start
 node tools/tests/test-lock.mjs          # диалоги, lock, Escape
 node tools/tests/test-form.mjs          # контракт payload/запроса, режимы, ответы (fetch подменяется в странице), ошибка/фокус, timeout, сброс
 node tools/tests/test-adapted.mjs       # картинки, CLS, модалки, блок гостей
-node tools/tests/test-catalog.mjs       # статический каталог, data-i, шаги в модалке
-CASE=blocked node tools/tests/test-catalog.mjs   # catalog.js заблокирован
+node tools/tests/test-catalog.mjs       # каталог, data-i, шаги в модалке, фильтр
+CASE=blocked node tools/tests/test-catalog.mjs   # catalog.js заблокирован, фильтр работает
 node tools/tests/test-nojs.mjs          # JS полностью отключён
 node tools/tests/test-mobile-menu.mjs   # мобильное меню: sticky-шапка и видимость при прокрутке
 ```
+
+## Фильтр каталога
+
+`test-catalog.mjs` дополнительно проверяет:
+
+- `#workFilters` находится вне `#cards`, первая кнопка — `newyear`,
+  последняя — `all`;
+- после инициализации активна только «Все»;
+- `newyear` даёт 0 карточек и видимую заглушку;
+- `kids` оставляет только карточки с тегом `kids`, включая «Картину
+  Чебурашка»;
+- `all` возвращает все карточки и скрывает заглушку;
+- карточки не удаляются из DOM, `data-i` не меняются;
+- «Подробнее» и «Записаться» работают после фильтрации.
+
+`CASE=blocked` проверяет то же без `catalog.js`: фильтр использует только
+разметку и не зависит от `window.WORKSHOPS`. `test-nojs.mjs` требует, чтобы
+без JS панель фильтра и заглушка были скрыты, а все карточки видимы.
 
 ## Матрица стилей (пункт 7)
 

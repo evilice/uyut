@@ -15,12 +15,34 @@ if (CASE === 'blocked') {
     const before = errors.length;
     const cards = await evaluate(`document.querySelectorAll('#cards .work-card').length`);
     const pics = await evaluate(`document.querySelectorAll('#cards picture').length`);
+    const filter = await evaluate(`(async()=>{
+      const wrap=document.getElementById('workFilters');
+      const cards=[...document.querySelectorAll('#cards .work-card')];
+      const empty=document.getElementById('workEmpty');
+      const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const state=()=>({
+        visible:cards.filter(c=>!c.hidden&&getComputedStyle(c).display!=='none').length,
+        pressed:[...wrap.querySelectorAll('[aria-pressed="true"]')].map(b=>b.dataset.filter),
+        emptyVisible:!empty.hidden&&getComputedStyle(empty).display!=='none',
+      });
+      const initial=state();
+      wrap.querySelector('[data-filter="newyear"]').click();
+      await tick();
+      const newyear=state();
+      wrap.querySelector('[data-filter="all"]').click();
+      await tick();
+      return {
+        ready:document.documentElement.classList.contains('filters-ready'),
+        panel:getComputedStyle(wrap).display,
+        initial, newyear, all:state(),
+      };
+    })()`);
     await evaluate(`document.querySelector('#cards .book').click(); 'x'`);
     await sleep(80);
     await evaluate(`document.querySelector('#modal [data-close]')?.click(); 'x'`);
     await evaluate(`document.querySelector('#cards .detail').click(); 'x'`);
     await sleep(80);
-    return { cards, pics, newErrors: errors.slice(before) };
+    return { cards, pics, filter, newErrors: errors.slice(before) };
   }, {
     beforeNavigate: async ({ call }) => {
       await call('Network.enable');
@@ -29,6 +51,9 @@ if (CASE === 'blocked') {
   });
   check('карточки видны без catalog.js', out.cards > 0, String(out.cards));
   check('picture на месте без catalog.js', out.pics === out.cards, `${out.pics}/${out.cards}`);
+  check('фильтр инициализирован без catalog.js', out.filter.ready === true && out.filter.panel === 'flex', `${out.filter.ready}/${out.filter.panel}`);
+  check('без catalog.js: newyear → 0 карточек и заглушка', out.filter.newyear.visible === 0 && out.filter.newyear.emptyVisible && out.filter.newyear.pressed.join(',') === 'newyear', JSON.stringify(out.filter.newyear));
+  check('без catalog.js: all возвращает карточки', out.filter.all.visible === out.cards && !out.filter.all.emptyVisible && out.filter.all.pressed.join(',') === 'all', JSON.stringify(out.filter.all));
   check('клики не бросают исключений', out.newErrors.length === 0, out.newErrors.join(' | '));
 } else {
   const out = await withBrowser(async ({ evaluate, errors }) => {
@@ -63,7 +88,53 @@ if (CASE === 'blocked') {
         catalogLoaded: N > 0 && cards.length === N,
       };
     })()`);
-    return { ...r, newErrors: errors.slice(before) };
+    const filter = await evaluate(`(async()=>{
+      const wrap=document.getElementById('workFilters');
+      const grid=document.getElementById('cards');
+      const cards=[...document.querySelectorAll('#cards .work-card')];
+      const empty=document.getElementById('workEmpty');
+      const buttons=[...wrap.querySelectorAll('.work-filter')];
+      const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const state=()=>({
+        visible:cards.filter(c=>!c.hidden&&getComputedStyle(c).display!=='none').length,
+        pressed:[...wrap.querySelectorAll('[aria-pressed="true"]')].map(b=>b.dataset.filter),
+        emptyHidden:empty.hidden,
+        emptyVisible:!empty.hidden&&getComputedStyle(empty).display!=='none',
+      });
+      const click=async key=>{
+        wrap.querySelector('[data-filter="'+key+'"]').click();
+        await tick();
+        return state();
+      };
+      const initial=state();
+      const newyear=await click('newyear');
+      const kids=await click('kids');
+      const kidsCheck=cards.every(c=>{
+        const tags=(c.dataset.tags||'').split(' ');
+        return c.hidden!==tags.includes('kids');
+      });
+      const kidsTitles=cards.filter(c=>!c.hidden).map(c=>c.querySelector('h3').textContent);
+      const first=cards.find(c=>!c.hidden);
+      first.querySelector('.detail').click();
+      const detail=document.getElementById('detailModal');
+      const detailOpen=detail.open, detailTitle=document.getElementById('detailTitle').textContent;
+      detail.querySelector('[data-detail-close]').click();
+      first.querySelector('.book').click();
+      const modal=document.getElementById('modal');
+      const bookingOpen=modal.open, bookingWorkshop=document.getElementById('workshopInput').value;
+      modal.querySelector('[data-close]').click();
+      const all=await click('all');
+      return {
+        outside:!grid.contains(wrap),
+        first:buttons[0]?.dataset.filter,
+        last:buttons.at(-1)?.dataset.filter,
+        initial,newyear,kids,kidsCheck,kidsTitles,all,
+        detailOpen,detailTitle,bookingOpen,bookingWorkshop,
+        cardsInDom:cards.length,
+        dataI:cards.map(c=>c.querySelector('.detail').dataset.i).join(','),
+      };
+    })()`);
+    return { ...r, filter, newErrors: errors.slice(before) };
   });
 
   check('catalog.js загрузился', out.catalogLoaded, `N=${out.N}, cards=${out.cards}`);
@@ -75,6 +146,17 @@ if (CASE === 'blocked') {
   check('цены с ₽ и без HTML-сущностей', out.pricesOk);
   check('alt заполнен', out.altOk);
   check('шаги в модалке = данным', out.stepsCheck.count === out.stepsCheck.expected && out.stepsCheck.equal && !out.stepsCheck.entity, JSON.stringify(out.stepsCheck));
+  check('#workFilters есть и вне #cards', out.filter.outside === true);
+  check('первая кнопка newyear, последняя all', out.filter.first === 'newyear' && out.filter.last === 'all', `${out.filter.first}/${out.filter.last}`);
+  check('после инициализации активна только «Все»', out.filter.initial.pressed.length === 1 && out.filter.initial.pressed[0] === 'all', out.filter.initial.pressed.join(','));
+  check('после инициализации видны все карточки', out.filter.initial.visible === out.N && out.filter.initial.emptyHidden === true, `${out.filter.initial.visible}/${out.N}`);
+  check('newyear → 0 карточек и видимая заглушка', out.filter.newyear.visible === 0 && out.filter.newyear.emptyVisible && out.filter.newyear.pressed.join(',') === 'newyear', JSON.stringify(out.filter.newyear));
+  check('kids → только карточки с kids', out.filter.kidsCheck && out.filter.kids.pressed.join(',') === 'kids', `${out.filter.kids.visible} видимых`);
+  check('kids → включает «Картину Чебурашка»', out.filter.kidsTitles.includes('Картина Чебурашка'), out.filter.kidsTitles.join(' | '));
+  check('all → все карточки, заглушка скрыта', out.filter.all.visible === out.N && out.filter.all.emptyHidden && out.filter.all.pressed.join(',') === 'all', JSON.stringify(out.filter.all));
+  check('карточки не удалены, data-i по порядку', out.filter.cardsInDom === out.N && out.filter.dataI === Array.from({ length: out.N }, (_, i) => i).join(','), out.filter.dataI);
+  check('«Подробнее» работает после фильтрации', out.filter.detailOpen === true && out.filter.detailTitle.length > 0, JSON.stringify({ open: out.filter.detailOpen, title: out.filter.detailTitle }));
+  check('«Записаться» работает после фильтрации', out.filter.bookingOpen === true && out.filter.bookingWorkshop.length > 0, JSON.stringify({ open: out.filter.bookingOpen, workshop: out.filter.bookingWorkshop }));
   check('нет исключений в консоли', out.newErrors.length === 0, out.newErrors.join(' | '));
 }
 
