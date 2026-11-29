@@ -5,12 +5,12 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node server/index.js",
-    "start:local": "node --env-file=.env server/index.js",
-    "dev": "node --env-file=.env --watch server/index.js",
+    "start:local": "bash -c 'set -a; . ./.env; set +a; exec node server/index.js'",
+    "dev": "bash -c 'set -a; . ./.env; set +a; exec node --watch server/index.js'",
     "test": "node --test server/test/*.test.js",
-    "max:check": "node --env-file=.env server/max-cli.js check",
-    "max:chat-id": "node --env-file=.env server/max-cli.js chat-id",
-    "max:send-test": "node --env-file=.env server/max-cli.js send-test"
+    "max:check": "bash -c 'set -a; . ./.env; set +a; exec node server/max-cli.js check'",
+    "max:chat-id": "bash -c 'set -a; . ./.env; set +a; exec node server/max-cli.js chat-id'",
+    "max:send-test": "bash -c 'set -a; . ./.env; set +a; exec node server/max-cli.js send-test'"
   },
   "dependencies": {
     "sirv": "^3.0.2"

@@ -73,10 +73,15 @@ python3 tools/build-og-image.py         # после замены фото вх�
 - Конфигурация — только env, образец в `.env.example`. Секреты
   `MAX_BOT_TOKEN` / `MAX_CHAT_ID` — только `.env` (права 600) или systemd
   `EnvironmentFile`, **в git не коммитить**; в логи целиком не писать.
-- `platform-api2.max.ru` подписан CA Минцифры: на хосте собрать PEM
-  (root + sub CA с gu-st.ru) в `/etc/uyut/certs/russian_trusted.pem` и задать
-  `NODE_EXTRA_CA_CERTS`; отключать проверку TLS запрещено. Процедура целиком —
-  в `docs/forms-plan-tasks/B2.md`, развёртывание — B9.
+- `platform-api2.max.ru` подписан CA Минцифры: собрать PEM (root + sub CA с
+  gu-st.ru, пути `content/lending/russian_trusted_root_ca_pem.crt` и
+  `russian_trusted_sub_ca_pem.crt`) и задать `NODE_EXTRA_CA_CERTS`; отключать
+  проверку TLS запрещено. Локально bundle лежит в `certs/russian_trusted.pem`
+  (в git не попадает), путь прописан в `.env`; в продакшене —
+  `/etc/uyut/certs/russian_trusted.pem` и `Environment=` в systemd (B9).
+  Важно: Node читает `NODE_EXTRA_CA_CERTS` при старте, раньше `--env-file`,
+  поэтому npm-скрипты с `.env` загружают его через shell (`set -a; . ./.env`),
+  а не через `--env-file`. Процедура целиком — в `docs/forms-plan-tasks/B2.md`.
 
 ## Проверки
 

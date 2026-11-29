@@ -11,6 +11,9 @@ Thumbs.db
 node_modules/
 npm-debug.log*
 
+# Локальный CA Минцифры для TLS к MAX (B2.6); в продакшене /etc/uyut/certs
+certs/
+
 # Локальные архивы: в старых были тестовые заявки и чужой почтовый ключ
 *.zip
 *.tar
