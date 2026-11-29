@@ -29,8 +29,9 @@ const scenario = async (evaluate, sleep, stub, label) => {
     e.name.value='Тест Тестов';
     e.phone.value='+7 999 000-00-00';
     e.people.value='2';
-    const d=new Date(Date.now()+7*864e5), p=n=>String(n).padStart(2,'0');
-    e.date.value=\`\${d.getFullYear()}-\${p(d.getMonth()+1)}-\${p(d.getDate())}T12:00\`;
+    const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Saratov',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(Date.now()+7*864e5));
+    const g=t=>parts.find(p=>p.type===t).value;
+    e.date.value=\`\${g('year')}-\${g('month')}-\${g('day')}T12:00\`;
     e.personalDataConsent.checked=true;
     f.requestSubmit();
     return true;
@@ -67,8 +68,9 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
   const before = errors.length;
   await evaluate(`window.__waitFor=async(fn,ms=2000)=>{const end=Date.now()+ms;while(!fn()){if(Date.now()>end)throw new Error('waitFor timeout');await new Promise(r=>setTimeout(r,10));}};`);
   const payloads = await evaluate(`(async()=>{
-    const d=new Date(Date.now()+7*864e5), p=n=>String(n).padStart(2,'0');
-    const ymd=\`\${d.getFullYear()}-\${p(d.getMonth()+1)}-\${p(d.getDate())}\`;
+    const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Saratov',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(Date.now()+7*864e5));
+    const g=t=>parts.find(p=>p.type===t).value;
+    const ymd=\`\${g('year')}-\${g('month')}-\${g('day')}\`;
     const fill=(mode,contact='Телефон')=>{
       openForm(mode, mode==='booking'?'Гончарный круг':'');
       const e=document.getElementById('modalForm').elements;
@@ -85,16 +87,18 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
     };
     const send=async(mode,contact)=>{
       fill(mode,contact);
-      window.__payload=null;
+      window.__sentPayload=null;
+      window.__sentRequest=null;
       window.fetch=async(url,opts)=>{
-        window.__payload=JSON.parse(opts.body);
+        window.__sentPayload=JSON.parse(opts.body);
+        window.__sentRequest={url:String(url),method:opts.method,contentType:opts.headers['Content-Type']};
         return {ok:true,status:200,json:async()=>({success:true})};
       };
       document.getElementById('modalForm').requestSubmit();
       await window.__waitFor(()=>!document.getElementById('success').classList.contains('hidden'));
-      return window.__payload;
+      return window.__sentPayload;
     };
-    return {booking:await send('booking'),event:await send('event'),certificate:await send('certificate'),email:await send('booking','E-mail')};
+    return {booking:await send('booking'),event:await send('event'),certificate:await send('certificate'),email:await send('booking','E-mail'),request:window.__sentRequest,action:document.getElementById('modalForm').getAttribute('action')};
   })()`);
 
   const fields = await evaluate(`(()=>{
@@ -172,6 +176,13 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
       invalid:e.phone.getAttribute('aria-invalid'),
       described:e.phone.getAttribute('aria-describedby'),
     };
+    e.phone.value='+7(908)540-38-89';
+    e.phone.dispatchEvent(new Event('input',{bubbles:true}));
+    const inputClear={
+      errorHidden:err.hidden,
+      invalid:e.phone.getAttribute('aria-invalid'),
+      described:e.phone.getAttribute('aria-describedby'),
+    };
     e.comment.value='изменил другое поле';
     e.comment.dispatchEvent(new Event('input',{bubbles:true}));
     window.fetch=async()=>({ok:false,status:422,json:async()=>({success:false,message:'Укажите имя.',field:'name'})});
@@ -179,6 +190,7 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
     await window.__waitFor(()=>err.textContent==='Укажите имя.');
     return {
       first,
+      inputClear,
       second:{
         text:err.textContent,
         phoneInvalid:e.phone.getAttribute('aria-invalid'),
@@ -252,6 +264,157 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
     };
   })()`);
 
+  const fieldsets = await evaluate(`(()=>{
+    const state=()=>({
+      booking:document.getElementById('bookingFields').disabled,
+      event:document.getElementById('eventFields').disabled,
+      certificate:document.getElementById('certFields').disabled,
+    });
+    openForm('booking'); const booking=state();
+    openForm('event'); const event=state();
+    openForm('certificate'); const certificate=state();
+    return {booking,event,certificate};
+  })()`);
+
+  const reset = await evaluate(`(async()=>{
+    openForm('booking');
+    const f=document.getElementById('modalForm'), e=f.elements;
+    e.contact.value='Телефон';
+    e.contact.dispatchEvent(new Event('change',{bubbles:true}));
+    e.name.value='Анна';
+    e.phone.value='+7(908)540-38-88';
+    e.comment.value='комментарий';
+    e.people.value='2';
+    e.date.value='2027-12-05T12:00';
+    e.guests.value='6';
+    e.place.value='Мастерская';
+    e.sum.value='2000';
+    e.personalDataConsent.checked=true;
+    window.fetch=async()=>({ok:true,status:200,json:async()=>({success:true})});
+    f.requestSubmit();
+    await window.__waitFor(()=>!document.getElementById('success').classList.contains('hidden'));
+    closeModal();
+    openForm('booking');
+    return {
+      name:e.name.value, phone:e.phone.value, email:e.email.value, comment:e.comment.value,
+      people:e.people.value, date:e.date.value, sum:e.sum.value, guests:e.guests.value, place:e.place.value,
+      contact:e.contact.value,
+      phoneHidden:document.getElementById('phoneField').hidden, phoneDisabled:e.phone.disabled,
+      emailHidden:document.getElementById('emailField').hidden,
+      consent:e.personalDataConsent.checked,
+      successHidden:document.getElementById('success').classList.contains('hidden'),
+      formVisible:!f.classList.contains('hidden'),
+    };
+  })()`);
+
+  const abortBranch = await evaluate(`(async()=>{
+    window.fetch=async()=>{throw new DOMException('Aborted','AbortError');};
+    openForm('booking');
+    const f=document.getElementById('modalForm'), e=f.elements;
+    e.contact.value='Телефон';
+    e.contact.dispatchEvent(new Event('change',{bubbles:true}));
+    e.name.value='Анна';
+    e.phone.value='+7(908)540-38-88';
+    e.personalDataConsent.checked=true;
+    f.requestSubmit();
+    await window.__waitFor(()=>!document.getElementById('formError').hidden);
+    return {
+      text:document.getElementById('formError').textContent,
+      disabled:document.getElementById('submitRequest').disabled,
+    };
+  })()`);
+
+  const digits = await evaluate(`(async()=>{
+    const results=[];
+    const tryPhone=async(value)=>{
+      openForm('booking');
+      const f=document.getElementById('modalForm'), e=f.elements;
+      e.contact.value='Телефон';
+      e.contact.dispatchEvent(new Event('change',{bubbles:true}));
+      e.name.value='Анна';
+      e.personalDataConsent.checked=true;
+      e.phone.value=value;
+      let called=false;
+      window.fetch=async()=>{called=true;return {ok:true,status:200,json:async()=>({success:true})};};
+      f.requestSubmit();
+      if(e.phone.validationMessage){
+        results.push({value,blocked:true,called,validity:e.phone.validationMessage});
+      }else{
+        await window.__waitFor(()=>called);
+        results.push({value,blocked:false,called,validity:''});
+      }
+    };
+    await tryPhone('1 2 3 4 5 6 7 8 9');
+    await tryPhone('1234567890123456');
+    await tryPhone('9085403888');
+    await tryPhone('89085403888');
+    await tryPhone('123456789012345');
+    return results;
+  })()`);
+
+  const draft = await evaluate(`(()=>{
+    openForm('booking','Гончарный круг');
+    const f=document.getElementById('modalForm'), e=f.elements;
+    e.name.value='Черновик';
+    e.phone.value='+7(908)540-38-88';
+    e.comment.value='заметка';
+    closeModal();
+    openForm('booking','Гончарный круг');
+    const kept={
+      name:e.name.value, phone:e.phone.value, comment:e.comment.value,
+      title:document.getElementById('workshopTitle').textContent,
+      workshop:document.getElementById('workshopInput').value,
+    };
+    closeModal();
+    openForm('booking');
+    const fallback={
+      title:document.getElementById('workshopTitle').textContent,
+      workshop:document.getElementById('workshopInput').value,
+    };
+    return {kept,fallback};
+  })()`);
+
+  const blur = await evaluate(`(()=>{
+    openForm('booking');
+    const p=document.getElementById('modalForm').elements.phone;
+    p.value='8 908 540-38-88';
+    p.dispatchEvent(new Event('blur'));
+    return p.value;
+  })()`);
+
+  const hiddenField = await evaluate(`(async()=>{
+    openForm('booking');
+    const f=document.getElementById('modalForm'), e=f.elements;
+    e.contact.value='Телефон';
+    e.contact.dispatchEvent(new Event('change',{bubbles:true}));
+    e.name.value='Анна';
+    e.phone.value='+7(908)540-38-88';
+    e.personalDataConsent.checked=true;
+    window.fetch=async()=>({ok:false,status:422,json:async()=>({success:false,message:'Укажите адрес электронной почты.',field:'email'})});
+    f.requestSubmit();
+    await window.__waitFor(()=>!document.getElementById('formError').hidden);
+    return {
+      focusId:document.activeElement?.id||'',
+      focusName:document.activeElement?.name||'',
+      emailInvalid:e.email.getAttribute('aria-invalid'),
+    };
+  })()`);
+
+  const htmlMessage = await evaluate(`(async()=>{
+    openForm('booking');
+    const f=document.getElementById('modalForm'), e=f.elements;
+    e.contact.value='Телефон';
+    e.contact.dispatchEvent(new Event('change',{bubbles:true}));
+    e.name.value='Анна';
+    e.phone.value='+7(908)540-38-88';
+    e.personalDataConsent.checked=true;
+    window.fetch=async()=>({ok:false,status:503,json:async()=>({success:false,message:'<b>текст</b> и <i>курсив</i>'})});
+    f.requestSubmit();
+    await window.__waitFor(()=>!document.getElementById('formError').hidden);
+    const err=document.getElementById('formError');
+    return {text:err.textContent, hasB:!!err.querySelector('b'), hasI:!!err.querySelector('i')};
+  })()`);
+
   const ok = await scenario(evaluate, sleep,
     `async () => ({ok:true, status:200, json: async () => ({success:true, message:'Заявка передана оператору.'})})`,
     'успех');
@@ -264,7 +427,7 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
   const stored = await scenario(evaluate, sleep,
     `async () => ({ok:true, status:200, json: async () => ({success:true, stored:true})})`,
     'лишний stored');
-  return { payloads, fields, contacts, phones, fieldError, race, timeout, ok, bad, offline, stored, newErrors: errors.slice(before) };
+  return { payloads, fields, contacts, phones, fieldError, fieldsets, reset, abortBranch, digits, draft, blur, hiddenField, htmlMessage, race, timeout, ok, bad, offline, stored, newErrors: errors.slice(before) };
 });
 
 const bookingKeys = ['formType','_honey','name','phone','contact','workshop','people','date','comment','personalDataConsent'].sort();
@@ -304,6 +467,35 @@ check('503: кнопка снова активна', !out.bad.submitDisabled && 
 check('сеть: та же ветка ошибки', !out.offline.formHidden && out.offline.warning.length > 0 && !out.offline.submitDisabled);
 check('stored игнорируется: обещания «сохранено» нет', out.stored.h3 === 'Заявка отправлена' && !/сохранена/i.test(out.stored.h3 + out.stored.p), `${out.stored.h3} / ${out.stored.p}`);
 check('нет исключений в консоли', out.newErrors.length === 0, out.newErrors.join(' | '));
+
+// F9: контракт запроса, режимы, сброс, клиентские проверки.
+check('F9: action=/api/feedback, POST, application/json',
+  out.payloads.action === '/api/feedback' && new URL(out.payloads.request.url).pathname === '/api/feedback' &&
+  out.payloads.request.method === 'POST' && out.payloads.request.contentType === 'application/json', out.payloads.request);
+check('F9: fieldset booking — event/cert выключены', same(out.fieldsets.booking, { booking: false, event: true, certificate: true }), out.fieldsets.booking);
+check('F9: fieldset event — booking/cert выключены', same(out.fieldsets.event, { booking: true, event: false, certificate: true }), out.fieldsets.event);
+check('F9: fieldset certificate — booking/event выключены', same(out.fieldsets.certificate, { booking: true, event: true, certificate: false }), out.fieldsets.certificate);
+check('F9: после успеха и переоткрытия поля пусты, канал снова Телефон',
+  out.reset.name === '' && out.reset.phone === '' && out.reset.email === '' && out.reset.comment === '' &&
+  out.reset.people === '' && out.reset.date === '' && out.reset.sum === '' && out.reset.guests === '' && out.reset.place === '' &&
+  out.reset.contact === 'Телефон' && !out.reset.phoneHidden && !out.reset.phoneDisabled && out.reset.emailHidden &&
+  !out.reset.consent && out.reset.successHidden && out.reset.formVisible, out.reset);
+check('F9: таймаут-ветка без ожидания 25 с', out.abortBranch.text.includes('не ответил вовремя') && !out.abortBranch.disabled, out.abortBranch);
+const [d9, d16, d10, d11, d15] = out.digits;
+check('F9: 9 и 16 цифр блокируются клиентом (не pattern)',
+  d9.blocked && d16.blocked && !d9.called && !d16.called && d9.validity === 'Укажите корректный номер телефона.', out.digits.slice(0, 2));
+check('F9: 10/11/15 цифр проходят', [d10, d11, d15].every(x => x.called && !x.blocked), out.digits.slice(2));
+check('F9: черновик common-полей живёт при переоткрытии',
+  out.draft.kept.name === 'Черновик' && out.draft.kept.phone === '+7(908)540-38-88' && out.draft.kept.comment === 'заметка' &&
+  out.draft.kept.title === 'Гончарный круг' && out.draft.kept.workshop === 'Гончарный круг', out.draft.kept);
+check('F9: booking без названия → fallback заголовка', out.draft.fallback.title === 'Помогите выбрать мастер-класс' && out.draft.fallback.workshop === '', out.draft.fallback);
+check('F9: ввод после ошибки скрывает ошибку и снимает aria',
+  out.fieldError.inputClear.errorHidden && out.fieldError.inputClear.invalid === null && out.fieldError.inputClear.described === null, out.fieldError.inputClear);
+check('F9: blur 8 908 540-38-88 → маска +7(908)540-38-88', out.blur === '+7(908)540-38-88', out.blur);
+check('F9: field скрытого поля → фокус на formError, не на поле',
+  out.hiddenField.focusId === 'formError' && out.hiddenField.focusName !== 'email' && out.hiddenField.emailInvalid === null, out.hiddenField);
+check('F9: HTML в сообщении сервера отображается как текст',
+  out.htmlMessage.text.includes('<b>текст</b>') && !out.htmlMessage.hasB && !out.htmlMessage.hasI, out.htmlMessage);
 
 if (fails.length) {
   console.error(`\nпровалено: ${fails.length}`);

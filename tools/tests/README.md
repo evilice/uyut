@@ -6,13 +6,15 @@
 ```bash
 # в корне проекта
 python3 -m http.server 8899 --bind 127.0.0.1
+# или Node-сервер: статика + POST /api/feedback (B1–B8)
+PORT=8899 npm start
 ```
 
 Дальше — в отдельном терминале:
 
 ```bash
 node tools/tests/test-lock.mjs          # диалоги, lock, Escape, лайтбокс
-node tools/tests/test-form.mjs          # payload, режимы, ответы, ошибка/фокус, timeout
+node tools/tests/test-form.mjs          # контракт payload/запроса, режимы, ответы, ошибка/фокус, timeout, сброс
 node tools/tests/test-adapted.mjs       # картинки, CLS, модалки, лайтбокс
 node tools/tests/test-catalog.mjs       # статический каталог, data-i, шаги в модалке
 CASE=blocked node tools/tests/test-catalog.mjs   # catalog.js заблокирован
@@ -80,6 +82,23 @@ python3 tools/tests/diff_screenshots.py before-1920.png after-1920.png
 
 Контрольная пара одной версии обязана дать `0 пикселей` — иначе шум загрузки, а не
 регрессия.
+
+## Скриншоты формы (F10)
+
+Карточка формы по режимам `booking` / `event` / `certificate`. Внутренний скролл
+`.form-fields` и ограничение высоты диалога раскрыты **только для снимка**,
+поэтому в кадре все поля режима; в продакшене скролл остаётся. Один процесс =
+одна ширина; снимок — `captureBeyondViewport: true` с clip по абсолютному rect
+карточки (вариант F10.4 зафиксирован в коде).
+
+```bash
+SHOT_OUT=/tmp/uyut-shots SHOT_TAG=after SHOT_W=390 \
+  node tools/tests/screenshots-form.mjs
+```
+
+Файлы: `form-<TAG>-<mode>-<W>.png`; ширины 1920/1280/768/390, `SHOT_H` по
+умолчанию 900. Скрипт печатает rect карточки и `overflowX` (на 390 обязан быть
+0). Сравнение «до/после» — `diff_screenshots.py`, как для полных страниц.
 
 Baseline можно снять из любого коммита, не трогая рабочее дерево:
 
