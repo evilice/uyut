@@ -202,16 +202,36 @@ function clearFieldError(e){
 }
 form.addEventListener('input',clearFieldError);
 form.addEventListener('change',clearFieldError);
-// Форматируем только по blur: маска во время ввода мешает редактированию.
-function normalizePhone(){
- const phone=form.elements.phone;
- const digits=phone.value.replace(/\D/g,'');
- if(digits.length===10||(digits.length===11&&/^[78]/.test(digits))){
-  const rest=digits.slice(-10);
-  phone.value=`+7 (${rest.slice(0,3)}) ${rest.slice(3,6)}-${rest.slice(6,8)}-${rest.slice(8,10)}`;
- }
+// Live-маска телефона +7(XXX)XXX-XX-XX (решение владельца: строгая RU).
+// Литералы появляются только вместе с цифрами следующей группы, поэтому
+// Backspace не застревает на скобках/дефисах. Ведущие 7/8 — код страны,
+// национальных цифр максимум 10; каретка сохраняется по числу цифр до неё.
+const phone=form.elements.phone;
+function formatPhone(d){
+ let out='+7';
+ if(d.length>0)out+='('+d.slice(0,3);
+ if(d.length>3)out+=')'+d.slice(3,6);
+ if(d.length>6)out+='-'+d.slice(6,8);
+ if(d.length>8)out+='-'+d.slice(8,10);
+ return out;
 }
-form.elements.phone.addEventListener('blur',normalizePhone);
+function maskPhone(){
+ const raw=phone.value, caret=phone.selectionStart??raw.length;
+ let digits=raw.replace(/\D/g,'');
+ let country=0;
+ if(/^7/.test(digits)){digits=digits.slice(1);country++;}
+ if(digits.length>10&&/^8/.test(digits)){digits=digits.slice(1);country++;}
+ digits=digits.slice(0,10);
+ const before=Math.max(0,(raw.slice(0,caret).match(/\d/g)||[]).length-country);
+ phone.value=formatPhone(digits);
+ const target=Math.min(before,digits.length);
+ let pos=2,seen=0;
+ while(pos<phone.value.length&&seen<target){if(/\d/.test(phone.value[pos]))seen++;pos++;}
+ phone.setSelectionRange(pos,pos);
+}
+phone.addEventListener('input',maskPhone);
+phone.addEventListener('blur',maskPhone);
+phone.addEventListener('focus',()=>{if(!phone.value){phone.value='+7(';phone.setSelectionRange(3,3);}});
 
 // Полноэкранный просмотр фотографий гостей.
 (() => {

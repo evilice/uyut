@@ -104,21 +104,25 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
   const phones = await evaluate(`(()=>{
     openForm('booking');
     const p=document.getElementById('modalForm').elements.phone, cases=[];
-    const test=(value,blur=true)=>{
+    const type=(value)=>{
       p.value=value;
       p.dispatchEvent(new Event('input',{bubbles:true}));
-      const input=p.value;
-      if(blur)p.dispatchEvent(new Event('blur'));
-      cases.push({value,input,after:p.value});
+      cases.push({value,after:p.value,caret:p.selectionStart});
     };
-    test('8 908 540-38-88');
-    test('9085403888');
-    test('79085403888');
-    test('+7 (908) 540-38-88');
-    test('+1 202 555 0147');
-    test('12345');
-    test('89085403888',false);
-    return cases;
+    ['9','90','908','9085','90854','908540','9085403','90854038','908540388','9085403888'].forEach(type);
+    ['89085403888','79085403888','+7 (908) 540-38-88','9085403888'].forEach(type);
+    type('+7(908)540-38-885');
+    p.value='+7(908)540-38-88';
+    const backs=[];
+    for(let i=0;i<12;i++){
+      p.value=p.value.slice(0,-1);
+      p.dispatchEvent(new Event('input',{bubbles:true}));
+      backs.push(p.value);
+    }
+    p.value='';
+    p.dispatchEvent(new Event('focus'));
+    const focusPrefill=p.value;
+    return {cases,backs,focusPrefill};
   })()`);
 
   const fieldError = await evaluate(`(async()=>{
@@ -239,10 +243,13 @@ check('payload certificate: без полей booking/event', same(Object.keys(o
 check('payload: нет служебных ключей и чужих значений', !('Тип заявки' in out.payloads.booking) && !('Согласие на обработку персональных данных' in out.payloads.booking) && out.payloads.event.format === 'Корпоратив' && out.payloads.certificate.sum === '2000');
 check('F5: значения по умолчанию не подставляются', out.fields.booking.people === '' && out.fields.event.guests === '' && out.fields.event.format === '' && out.fields.sum === '' && out.fields.commentMax === 1500, out.fields);
 check('F5: min дат заполнен', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(out.fields.booking.dateMin) && /^\d{4}-\d{2}-\d{2}$/.test(out.fields.event.eventDateMin), out.fields);
-const ruPhone = '+7 (908) 540-38-88';
-check('F5: телефон нормализуется на blur', out.phones.slice(0,4).every(x => x.after === ruPhone), out.phones);
-check('F5: международный и короткий не трогаем', out.phones[4].after === '+1 202 555 0147' && out.phones[5].after === '12345', out.phones);
-check('F5: во время ввода не форматируем', out.phones[6].input === '89085403888' && out.phones[6].after === '89085403888', out.phones[6]);
+const fullPhone = '+7(908)540-38-88';
+const progressive = ['+7(9','+7(90','+7(908','+7(908)5','+7(908)54','+7(908)540','+7(908)540-3','+7(908)540-38','+7(908)540-38-8',fullPhone];
+check('маска: посимвольный ввод +7(XXX)XXX-XX-XX', same(out.phones.cases.slice(0,10).map(x => x.after), progressive) && out.phones.cases[9].caret === fullPhone.length, out.phones.cases.slice(0,10));
+check('маска: код страны 7/8 и старый формат с пробелами', out.phones.cases.slice(10,14).every(x => x.after === fullPhone), out.phones.cases.slice(10,14));
+check('маска: 11-я цифра отсекается', out.phones.cases[14].after === fullPhone, out.phones.cases[14]);
+check('маска: backspace не застревает на литералах', same(out.phones.backs, ['+7(908)540-38-8','+7(908)540-38','+7(908)540-3','+7(908)540','+7(908)54','+7(908)5','+7(908','+7(90','+7(9','+7','+7','+7']), out.phones.backs);
+check('маска: +7( подставляется при фокусе', out.phones.focusPrefill === '+7(', out.phones.focusPrefill);
 check('422: текст сервера, фокус и aria на поле', out.fieldError.first.text === 'Укажите корректный номер телефона.' && out.fieldError.first.role === 'alert' && out.fieldError.first.focus === 'phone' && out.fieldError.first.invalid === 'true' && out.fieldError.first.described === 'formError', out.fieldError.first);
 check('новая 422 снимает aria со старого поля', out.fieldError.second.text === 'Укажите имя.' && out.fieldError.second.phoneInvalid === null && out.fieldError.second.phoneDescribed === null && out.fieldError.second.nameInvalid === 'true' && out.fieldError.second.nameDescribed === 'formError', out.fieldError.second);
 check('запоздалый успех не стирает новый черновик', raceOk(out.race.success), out.race.success);
