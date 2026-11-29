@@ -524,323 +524,239 @@
    }
   ]
  },
- "assets/guests/gosti-cheburashka.jpg": {
-  "source": "assets/guests/gosti-cheburashka.jpg",
+ "assets/guests/uyut_g_01.webp": {
+  "source": "assets/guests/uyut_g_01.webp",
   "natural": [
-   1536,
-   2048
+   1920,
+   1440
   ],
   "css_max": 384,
   "css_mobile": 176,
   "grid": [
    {
     "webp": {
-     "path": "assets/img/guests/gosti-cheburashka-352.webp",
-     "bytes": 20906,
+     "path": "assets/img/guests/uyut_g_01-352.webp",
+     "bytes": 12272,
      "w": 352,
-     "h": 469
+     "h": 264
     },
     "avif": {
-     "path": "assets/img/guests/gosti-cheburashka-352.avif",
-     "bytes": 10915,
+     "path": "assets/img/guests/uyut_g_01-352.avif",
+     "bytes": 9262,
      "w": 352,
-     "h": 469
+     "h": 264
     }
    },
    {
     "webp": {
-     "path": "assets/img/guests/gosti-cheburashka-768.webp",
-     "bytes": 62954,
+     "path": "assets/img/guests/uyut_g_01-768.webp",
+     "bytes": 38816,
      "w": 768,
-     "h": 1024
+     "h": 576
     },
     "avif": {
-     "path": "assets/img/guests/gosti-cheburashka-768.avif",
-     "bytes": 35256,
+     "path": "assets/img/guests/uyut_g_01-768.avif",
+     "bytes": 23189,
      "w": 768,
-     "h": 1024
+     "h": 576
     }
    }
-  ],
-  "full": {
-   "webp": {
-    "path": "assets/img/guests/gosti-cheburashka-1096.webp",
-    "bytes": 101004,
-    "w": 1096,
-    "h": 1461
-   },
-   "avif": {
-    "path": "assets/img/guests/gosti-cheburashka-1096.avif",
-    "bytes": 57723,
-    "w": 1096,
-    "h": 1461
-   }
-  }
+  ]
  },
- "assets/guests/gosti-lebed-i-cvety.jpg": {
-  "source": "assets/guests/gosti-lebed-i-cvety.jpg",
+ "assets/guests/uyut_g_02.webp": {
+  "source": "assets/guests/uyut_g_02.webp",
   "natural": [
-   1536,
-   2048
+   1440,
+   1920
   ],
   "css_max": 384,
   "css_mobile": 176,
   "grid": [
    {
     "webp": {
-     "path": "assets/img/guests/gosti-lebed-i-cvety-352.webp",
-     "bytes": 19540,
+     "path": "assets/img/guests/uyut_g_02-352.webp",
+     "bytes": 25808,
      "w": 352,
      "h": 469
     },
     "avif": {
-     "path": "assets/img/guests/gosti-lebed-i-cvety-352.avif",
-     "bytes": 10119,
+     "path": "assets/img/guests/uyut_g_02-352.avif",
+     "bytes": 15831,
      "w": 352,
      "h": 469
     }
    },
    {
     "webp": {
-     "path": "assets/img/guests/gosti-lebed-i-cvety-768.webp",
-     "bytes": 69282,
+     "path": "assets/img/guests/uyut_g_02-768.webp",
+     "bytes": 89826,
      "w": 768,
      "h": 1024
     },
     "avif": {
-     "path": "assets/img/guests/gosti-lebed-i-cvety-768.avif",
-     "bytes": 34426,
+     "path": "assets/img/guests/uyut_g_02-768.avif",
+     "bytes": 48381,
      "w": 768,
      "h": 1024
     }
    }
-  ],
-  "full": {
-   "webp": {
-    "path": "assets/img/guests/gosti-lebed-i-cvety-1096.webp",
-    "bytes": 124636,
-    "w": 1096,
-    "h": 1461
-   },
-   "avif": {
-    "path": "assets/img/guests/gosti-lebed-i-cvety-1096.avif",
-    "bytes": 63205,
-    "w": 1096,
-    "h": 1461
-   }
-  }
+  ]
  },
- "assets/guests/gosti-mozaika.jpg": {
-  "source": "assets/guests/gosti-mozaika.jpg",
+ "assets/guests/uyut_g_03.webp": {
+  "source": "assets/guests/uyut_g_03.webp",
   "natural": [
-   1536,
-   2048
+   1440,
+   1920
   ],
   "css_max": 384,
   "css_mobile": 176,
   "grid": [
    {
     "webp": {
-     "path": "assets/img/guests/gosti-mozaika-352.webp",
-     "bytes": 18500,
+     "path": "assets/img/guests/uyut_g_03-352.webp",
+     "bytes": 14066,
      "w": 352,
      "h": 469
     },
     "avif": {
-     "path": "assets/img/guests/gosti-mozaika-352.avif",
-     "bytes": 9680,
+     "path": "assets/img/guests/uyut_g_03-352.avif",
+     "bytes": 11246,
      "w": 352,
      "h": 469
     }
    },
    {
     "webp": {
-     "path": "assets/img/guests/gosti-mozaika-768.webp",
-     "bytes": 58364,
+     "path": "assets/img/guests/uyut_g_03-768.webp",
+     "bytes": 37526,
      "w": 768,
      "h": 1024
     },
     "avif": {
-     "path": "assets/img/guests/gosti-mozaika-768.avif",
-     "bytes": 30573,
+     "path": "assets/img/guests/uyut_g_03-768.avif",
+     "bytes": 25983,
      "w": 768,
      "h": 1024
     }
    }
-  ],
-  "full": {
-   "webp": {
-    "path": "assets/img/guests/gosti-mozaika-1096.webp",
-    "bytes": 98128,
-    "w": 1096,
-    "h": 1461
-   },
-   "avif": {
-    "path": "assets/img/guests/gosti-mozaika-1096.avif",
-    "bytes": 51303,
-    "w": 1096,
-    "h": 1461
-   }
-  }
+  ]
  },
- "assets/guests/gosti-prazdnik.jpg": {
-  "source": "assets/guests/gosti-prazdnik.jpg",
+ "assets/guests/uyut_g_04.webp": {
+  "source": "assets/guests/uyut_g_04.webp",
   "natural": [
-   1536,
-   2048
+   1920,
+   1440
   ],
   "css_max": 384,
   "css_mobile": 176,
   "grid": [
    {
     "webp": {
-     "path": "assets/img/guests/gosti-prazdnik-352.webp",
-     "bytes": 36998,
+     "path": "assets/img/guests/uyut_g_04-352.webp",
+     "bytes": 14688,
      "w": 352,
-     "h": 469
+     "h": 264
     },
     "avif": {
-     "path": "assets/img/guests/gosti-prazdnik-352.avif",
-     "bytes": 15983,
+     "path": "assets/img/guests/uyut_g_04-352.avif",
+     "bytes": 10259,
      "w": 352,
-     "h": 469
+     "h": 264
     }
    },
    {
     "webp": {
-     "path": "assets/img/guests/gosti-prazdnik-768.webp",
-     "bytes": 142244,
+     "path": "assets/img/guests/uyut_g_04-768.webp",
+     "bytes": 49722,
      "w": 768,
-     "h": 1024
+     "h": 576
     },
     "avif": {
-     "path": "assets/img/guests/gosti-prazdnik-768.avif",
-     "bytes": 58818,
+     "path": "assets/img/guests/uyut_g_04-768.avif",
+     "bytes": 27684,
      "w": 768,
-     "h": 1024
+     "h": 576
     }
    }
-  ],
-  "full": {
-   "webp": {
-    "path": "assets/img/guests/gosti-prazdnik-1096.webp",
-    "bytes": 248696,
-    "w": 1096,
-    "h": 1461
-   },
-   "avif": {
-    "path": "assets/img/guests/gosti-prazdnik-1096.avif",
-    "bytes": 106054,
-    "w": 1096,
-    "h": 1461
-   }
-  }
+  ]
  },
- "assets/guests/gosti-sladkoe-tvorchestvo.jpg": {
-  "source": "assets/guests/gosti-sladkoe-tvorchestvo.jpg",
+ "assets/guests/uyut_g_05.webp": {
+  "source": "assets/guests/uyut_g_05.webp",
   "natural": [
-   1536,
-   2048
+   1440,
+   1920
   ],
   "css_max": 384,
   "css_mobile": 176,
   "grid": [
    {
     "webp": {
-     "path": "assets/img/guests/gosti-sladkoe-tvorchestvo-352.webp",
-     "bytes": 14456,
+     "path": "assets/img/guests/uyut_g_05-352.webp",
+     "bytes": 23414,
      "w": 352,
      "h": 469
     },
     "avif": {
-     "path": "assets/img/guests/gosti-sladkoe-tvorchestvo-352.avif",
-     "bytes": 8223,
+     "path": "assets/img/guests/uyut_g_05-352.avif",
+     "bytes": 14125,
      "w": 352,
      "h": 469
     }
    },
    {
     "webp": {
-     "path": "assets/img/guests/gosti-sladkoe-tvorchestvo-768.webp",
-     "bytes": 57840,
+     "path": "assets/img/guests/uyut_g_05-768.webp",
+     "bytes": 65700,
      "w": 768,
      "h": 1024
     },
     "avif": {
-     "path": "assets/img/guests/gosti-sladkoe-tvorchestvo-768.avif",
-     "bytes": 30000,
+     "path": "assets/img/guests/uyut_g_05-768.avif",
+     "bytes": 37084,
      "w": 768,
      "h": 1024
     }
    }
-  ],
-  "full": {
-   "webp": {
-    "path": "assets/img/guests/gosti-sladkoe-tvorchestvo-1096.webp",
-    "bytes": 112354,
-    "w": 1096,
-    "h": 1461
-   },
-   "avif": {
-    "path": "assets/img/guests/gosti-sladkoe-tvorchestvo-1096.avif",
-    "bytes": 58422,
-    "w": 1096,
-    "h": 1461
-   }
-  }
+  ]
  },
- "assets/guests/gosti-zhivopis-gory.jpg": {
-  "source": "assets/guests/gosti-zhivopis-gory.jpg",
+ "assets/guests/uyut_g_06.webp": {
+  "source": "assets/guests/uyut_g_06.webp",
   "natural": [
-   1536,
-   2048
+   1440,
+   1920
   ],
   "css_max": 384,
   "css_mobile": 176,
   "grid": [
    {
     "webp": {
-     "path": "assets/img/guests/gosti-zhivopis-gory-352.webp",
-     "bytes": 17026,
+     "path": "assets/img/guests/uyut_g_06-352.webp",
+     "bytes": 35424,
      "w": 352,
      "h": 469
     },
     "avif": {
-     "path": "assets/img/guests/gosti-zhivopis-gory-352.avif",
-     "bytes": 9756,
+     "path": "assets/img/guests/uyut_g_06-352.avif",
+     "bytes": 18570,
      "w": 352,
      "h": 469
     }
    },
    {
     "webp": {
-     "path": "assets/img/guests/gosti-zhivopis-gory-768.webp",
-     "bytes": 59366,
+     "path": "assets/img/guests/uyut_g_06-768.webp",
+     "bytes": 137102,
      "w": 768,
      "h": 1024
     },
     "avif": {
-     "path": "assets/img/guests/gosti-zhivopis-gory-768.avif",
-     "bytes": 31048,
+     "path": "assets/img/guests/uyut_g_06-768.avif",
+     "bytes": 65483,
      "w": 768,
      "h": 1024
     }
    }
-  ],
-  "full": {
-   "webp": {
-    "path": "assets/img/guests/gosti-zhivopis-gory-1096.webp",
-    "bytes": 111692,
-    "w": 1096,
-    "h": 1461
-   },
-   "avif": {
-    "path": "assets/img/guests/gosti-zhivopis-gory-1096.avif",
-    "bytes": 57622,
-    "w": 1096,
-    "h": 1461
-   }
-  }
+  ]
  },
  "assets/about/entrance.jpg": {
   "source": "assets/about/entrance.jpg",

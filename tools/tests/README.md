@@ -13,9 +13,9 @@ PORT=8899 npm start
 Дальше — в отдельном терминале:
 
 ```bash
-node tools/tests/test-lock.mjs          # диалоги, lock, Escape, лайтбокс
+node tools/tests/test-lock.mjs          # диалоги, lock, Escape
 node tools/tests/test-form.mjs          # контракт payload/запроса, режимы, ответы (fetch подменяется в странице), ошибка/фокус, timeout, сброс
-node tools/tests/test-adapted.mjs       # картинки, CLS, модалки, лайтбокс
+node tools/tests/test-adapted.mjs       # картинки, CLS, модалки, блок гостей
 node tools/tests/test-catalog.mjs       # статический каталог, data-i, шаги в модалке
 CASE=blocked node tools/tests/test-catalog.mjs   # catalog.js заблокирован
 node tools/tests/test-nojs.mjs          # JS полностью отключён

@@ -23,7 +23,7 @@ const scenario = async (evaluate, sleep, stub, label) => {
       window.__lastPayload=JSON.parse(opts.body);
       return (${stub})();
     };
-    document.querySelector('[data-form="booking"]').click();
+    document.querySelector('#cards .book').click();
     const f=document.getElementById('modalForm'), e=f.elements;
     e.contact.value='Телефон';
     e.contact.dispatchEvent(new Event('change',{bubbles:true}));

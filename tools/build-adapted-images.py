@@ -3,7 +3,8 @@
 Адаптивные изображения для сайта «УЮТ» (пункт 2 аудита 2026-11-21).
 
 Исходники в репозитории НЕ хранятся: они лежат во внешнем архиве и на время сборки
-возвращаются в пути, указанные в TABLE. Без них скрипт ничего не пишет. Результат:
+возвращаются в пути, указанные в TABLE, либо находятся через --source-dir. Без них
+скрипт ничего не пишет. --only пересобирает выбранные группы. Результат:
   assets/img/<группа>/<имя>-<ширина>.{webp,avif}
   assets/img/manifest.json      — для человека и для проверок
   assets/js/images.js           — карта вариантов для JS-рендера (карточки/модалка/лайтбокс)
@@ -19,6 +20,7 @@ per-image.mjs на 1920/1280/760/390 при DPR2 (см. MAXW ниже — это
     насыщенность проседает в среднем на 3.0 уровня (макс 30, 17.7% субпикселей с Δ>6);
   * LANCZOS; webp q78 method=6; avif q45 (выборка 33.5 МБ: 994 КБ jpg / 622 webp / 312 avif).
 """
+import argparse
 import json
 import os
 import sys
@@ -38,9 +40,7 @@ CLASSES.update({f"assets/embedded/original-{i:02d}.png": (385, 362) for i in (2,
 
 TABLE = {
     "classes": CLASSES,
-    "guests": {f"assets/guests/{n}": (384, 176) for n in [
-        "gosti-cheburashka.jpg", "gosti-lebed-i-cvety.jpg", "gosti-mozaika.jpg",
-        "gosti-prazdnik.jpg", "gosti-sladkoe-tvorchestvo.jpg", "gosti-zhivopis-gory.jpg"]},
+    "guests": {f"assets/guests/uyut_g_{i:02d}.webp": (384, 176) for i in range(1, 7)},
     "about": {
         "assets/about/entrance.jpg": (1120, 362),
         "assets/about/facade-evening.jpg": (547, 362),
@@ -51,8 +51,9 @@ TABLE = {
     "cert": {"assets/gift-certificate-original.jpg": (460, 362)},
     "logo": {"assets/logo-original-crop.jpg": (245, 176)},
 }
-# полноэкранный просмотр фотографий гостей (замер бокса лайтбокса: 548x730 на 1920)
-LIGHTBOX_CSS = {"guests": 548}
+# Группы с полноэкранным просмотром. У гостей лайтбокса больше нет — блок показывает
+# только фото, поэтому full-вариант не собирается.
+LIGHTBOX_CSS = {}
 
 
 def normalize(path):
@@ -131,26 +132,81 @@ def emit_js_map(manifest):
     return os.path.getsize(os.path.join(ROOT, "assets/js/images.js"))
 
 
+def resolve_source(src, source_dir):
+    """Путь TABLE в репозитории, иначе одноимённый файл в --source-dir.
+    Так исходники можно держать вне проекта и не копировать их внутрь."""
+    local = os.path.join(ROOT, src)
+    if os.path.exists(local):
+        return local
+    if source_dir:
+        external = os.path.join(source_dir, os.path.basename(src))
+        if os.path.exists(external):
+            return external
+    return None
+
+
 def main():
-    if "--emit-only" in sys.argv:
-        prev = json.load(open(os.path.join(ROOT, OUT, "manifest.json"), encoding="utf-8"))
+    parser = argparse.ArgumentParser(description="Сборка адаптивных изображений сайта «УЮТ».")
+    parser.add_argument("--emit-only", action="store_true",
+                        help="только пересобрать images.js по текущему manifest.json")
+    parser.add_argument("--source-dir", default=None,
+                        help="каталог с исходниками вне проекта: недостающие файлы ищутся там по имени")
+    parser.add_argument("--only", default=None,
+                        help="пересобрать только группы через запятую (например, guests); "
+                             "остальные записи manifest.json сохраняются")
+    args = parser.parse_args()
+
+    manifest_path = os.path.join(ROOT, OUT, "manifest.json")
+    if args.emit_only:
+        prev = json.load(open(manifest_path, encoding="utf-8"))
         print(f"images.js: {emit_js_map(prev)/1024:.1f} КБ, записей {len(prev)}")
         return
 
-    missing = sorted(src for sources in TABLE.values() for src in sources
-                     if not os.path.exists(os.path.join(ROOT, src)))
+    source_dir = os.path.abspath(os.path.expanduser(args.source_dir)) if args.source_dir else None
+    selected = list(TABLE)
+    if args.only:
+        selected = [g.strip() for g in args.only.split(",") if g.strip()]
+        unknown = [g for g in selected if g not in TABLE]
+        if unknown:
+            parser.error(f"неизвестные группы: {', '.join(unknown)}")
+
+    resolved, missing = {}, []
+    for group in selected:
+        for src in TABLE[group]:
+            path = resolve_source(src, source_dir)
+            if path:
+                resolved[(group, src)] = path
+            else:
+                missing.append(src)
     if missing:
         print("build-adapted-images: нет исходников (они не хранятся в репозитории,\n"
-              "верните их из архива в указанные пути):", file=sys.stderr)
+              "верните их из архива в указанные пути или передайте --source-dir):",
+              file=sys.stderr)
         print("\n".join(f"  {src}" for src in missing), file=sys.stderr)
         sys.exit(1)
 
+    prev = {}
+    if args.only:
+        if not os.path.exists(manifest_path):
+            parser.error("для --only нужен существующий manifest.json")
+        prev = json.load(open(manifest_path, encoding="utf-8"))
+        lost = [src for group in TABLE if group not in selected for src in TABLE[group]
+                if src not in prev]
+        if lost:
+            print("build-adapted-images: в manifest.json нет записей невыбранных групп:\n"
+                  + "\n".join(f"  {src}" for src in lost), file=sys.stderr)
+            sys.exit(1)
+
     manifest, tot_in, tot_webp, tot_avif = {}, 0, 0, 0
     for group, sources in TABLE.items():
+        if group not in selected:
+            for src in sources:
+                manifest[src] = prev[src]
+            continue
         out_dir = os.path.join(ROOT, OUT, group)
         os.makedirs(out_dir, exist_ok=True)
         for src, (css_max, css_mobile) in sources.items():
-            abspath = os.path.join(ROOT, src)
+            abspath = resolved[(group, src)]
             im = normalize(abspath)
             base = os.path.splitext(os.path.basename(src))[0]
             grid_ws = widths_for(im, css_max, css_mobile)

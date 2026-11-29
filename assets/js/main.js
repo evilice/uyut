@@ -110,8 +110,8 @@ function closeDetail(){if(detail.open)detail.close()}
 // пересчитываем по факту «открыт ли хоть один диалог», иначе переход
 // «описание -> запись» снимал бы lock, когда вторая модалка уже открыта.
 // Меню — выпадающее, а не модальное: body.lock ломает sticky-шапку на мобильных,
-// поэтому блокировка считается только по диалогам и лайтбоксу.
-function syncScrollLock(){const lightbox=document.getElementById('guestLightbox');document.body.classList.toggle('lock',modal.open||detail.open||!!lightbox?.open)}
+// поэтому блокировка считается только по диалогам.
+function syncScrollLock(){document.body.classList.toggle('lock',modal.open||detail.open)}
 // Браузер при showModal() ставит фокус на первый скроллируемый внутренний блок
 // (.modal-card), из-за чего скринридер не объявляет заголовок диалога.
 function focusDialog(d){(d.querySelector('[autofocus]')||d).focus({preventScroll:true})}
@@ -257,57 +257,3 @@ function maskPhone(){
 phone.addEventListener('input',maskPhone);
 phone.addEventListener('blur',maskPhone);
 phone.addEventListener('focus',()=>{if(!phone.value){phone.value='+7(';phone.setSelectionRange(3,3);}});
-
-// Полноэкранный просмотр фотографий гостей.
-(() => {
- const gallery = document.querySelector('.guest-gallery');
- const lightbox = document.getElementById('guestLightbox');
- if (!gallery || !lightbox || typeof lightbox.showModal !== 'function') return;
- const photos = [...gallery.querySelectorAll('.guest-photo')];
- const largeImage = document.getElementById('guestLightboxImage');
- const caption = document.getElementById('guestLightboxCaption');
- const counter = document.getElementById('guestLightboxCounter');
- let selected = 0;
- let lastTrigger = null;
- function show(index) {
-  selected = (index + photos.length) % photos.length;
-  const button = photos[selected];
-  const img = button.querySelector('img');
-  // Полноэкранный кадр: сразу ставим уже декодированную картинку сетки (box корректный,
-  // сдвига нет), затем подменяем на full-вариант, когда он готов. Соотношение сторон у
-  // mini и full одинаковое, поэтому подмена не двигает layout.
-  // CSS задаёт width/height:auto, поэтому атрибуты width/height тут не работают как
-  // резерв размера — их перебивает presentational hint.
-  largeImage.src = img.currentSrc || img.src;
-  const full = img.dataset.full;
-  if (full) {
-    largeImage.dataset.pending = full;
-    const pre = new Image();
-    pre.onload = () => { if (largeImage.dataset.pending === full) largeImage.src = full; };
-    pre.src = full;
-  } else {
-    delete largeImage.dataset.pending;
-  }
-  largeImage.alt = img.alt;
-  caption.textContent = button.querySelector('.guest-photo-caption').textContent;
-  counter.textContent = String(selected + 1).padStart(2, '0') + ' / ' + String(photos.length).padStart(2, '0');
- }
- gallery.addEventListener('click', e => {
-  const button = e.target.closest('.guest-photo');
-  if (!button) return;
-  lastTrigger = button;
-  show(Number(button.dataset.guestIndex));
-  lightbox.showModal();
-  syncScrollLock();
-  document.getElementById('guestLightboxClose').focus();
- });
- document.getElementById('guestPrev').addEventListener('click', () => show(selected - 1));
- document.getElementById('guestNext').addEventListener('click', () => show(selected + 1));
- document.getElementById('guestLightboxClose').addEventListener('click', () => lightbox.close());
- lightbox.addEventListener('click', e => { if (e.target === lightbox) lightbox.close(); });
- lightbox.addEventListener('keydown', e => {
-  if (e.key === 'ArrowLeft') { e.preventDefault(); show(selected - 1); }
-  if (e.key === 'ArrowRight') { e.preventDefault(); show(selected + 1); }
- });
- lightbox.addEventListener('close', () => { syncScrollLock(); if (lastTrigger) lastTrigger.focus(); });
-})();

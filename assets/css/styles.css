@@ -9,7 +9,7 @@ a{text-decoration:none;color:inherit}
 button,input,select,textarea{font:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--green);outline-offset:3px}
-.hero :focus-visible,.contacts :focus-visible,.certificate :focus-visible,footer :focus-visible,.event-feature :focus-visible,.guest-lightbox :focus-visible{outline-color:var(--gold)}
+.hero :focus-visible,.contacts :focus-visible,.certificate :focus-visible,footer :focus-visible,.event-feature :focus-visible{outline-color:var(--gold)}
 .wrap{width:min(1180px,calc(100% - 56px));margin:0 auto}
 .progress{position:fixed;z-index:200;top:0;left:0;height:3px;width:0;background:var(--gold);transition:width .1s}
 .skip-link{position:fixed;z-index:300;top:8px;left:8px;transform:translateY(-160%);background:var(--green);color:var(--white);padding:12px 18px;border-radius:var(--radius-pill);font-size:var(--fs-m);transition:transform .2s}
@@ -235,33 +235,9 @@ html:not(.js) .card-actions,html.reveal-fallback .card-actions{display:none}
 .about-real-photos figcaption{padding:14px 2px 0;color:var(--green);font:500 var(--fs-lg)/1.2 var(--serif);background:transparent;border:0}
 .guests{background:var(--paper)}
 .guests .section-intro>p{color:var(--muted);line-height:1.75}
-.guest-gallery-heading{display:flex;justify-content:space-between;align-items:center;gap:20px;border-top:1px solid var(--line);padding-top:19px;margin:51px 0 19px}
-.guest-gallery-heading>span{font:500 var(--fs-xl)/1.1 var(--serif);color:var(--green)}
-.guest-gallery-heading>span span{font:var(--fs-lg) var(--serif);color:var(--gold-text);margin-left:8px}
-.guest-gallery-heading small{font:500 var(--fs-s)/1.5 var(--sans);color:var(--muted)}
-.guest-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.guest-photo{position:relative;isolation:isolate;display:block;width:100%;padding:0;margin:0;overflow:hidden;aspect-ratio:3/4;text-align:left;border:0;background:var(--sand);border-radius:var(--radius-photo);cursor:zoom-in}
-.guest-photo img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .65s cubic-bezier(.2,.75,.3,1)}
-.guest-photo:hover img,.guest-photo:focus-visible img{transform:scale(1.045)}
-.guest-photo-overlay{position:absolute;z-index:1;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;pointer-events:none;color:var(--white);padding:25px;background:linear-gradient(180deg,transparent 56%,rgba(0,33,26,.06) 66%,rgba(0,28,24,.73) 100%)}
-.guest-photo-counter{font:600 var(--fs-2xs)/1 var(--sans);letter-spacing:.16em;margin-bottom:10px;color:var(--gold)}
-.guest-photo-caption{font:500 var(--fs-xl)/.98 var(--serif);max-width:82%;text-shadow:0 1px 10px rgba(0,0,0,.08)}
-.guest-photo-arrow{position:absolute;bottom:22px;right:22px;display:grid;place-items:center;width:36px;height:36px;border:1px solid rgba(255,253,248,.65);border-radius:50%;font:var(--fs-lg)/1 var(--sans)}
-.guest-photo:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
-.guests .gallery-actions{margin-top:32px}
-.guest-lightbox{box-sizing:border-box;position:fixed;inset:0;max-width:none;max-height:none;width:100%;height:100%;border:0;padding:20px;background:transparent;color:white;overflow:auto}
-.guest-lightbox::backdrop{background:rgba(0,25,20,.93);backdrop-filter:blur(8px)}
-.guest-lightbox[open]{display:grid;place-items:center}
-.guest-lightbox-shell{width:min(100%,1050px);display:flex;flex-direction:column;align-items:center;gap:15px}
-.guest-lightbox-top,.guest-lightbox-bottom{display:flex;align-items:center;justify-content:space-between;gap:18px;width:100%}
-.guest-lightbox-top{font:600 var(--fs-xs)/1.5 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
-.guest-lightbox-close{border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.05);color:white;font:var(--fs-xl)/1 var(--sans);width:44px;height:44px;border-radius:50%;cursor:pointer}
-.guest-lightbox-content{width:100%;display:flex;align-items:center;justify-content:center;gap:14px;min-height:0}
-.guest-lightbox-image{display:block;max-width:min(100%,760px);max-height:calc(100dvh - 170px);width:min(100%,calc((100dvh - 170px) * 0.75));height:auto;aspect-ratio:3/4;object-fit:contain;border-radius:var(--radius-photo);box-shadow:var(--shadow-float)}
-.guest-lightbox-nav{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.07);color:white;font:var(--fs-2xl)/1 var(--serif);cursor:pointer}
-.guest-lightbox-nav:hover,.guest-lightbox-close:hover{background:rgba(255,255,255,.2)}
-.guest-lightbox-bottom{justify-content:center;text-align:center;font:500 var(--fs-xl)/1 var(--serif)}
-.guest-lightbox :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.guest-gallery{columns:3;column-gap:14px}
+.guest-photo{display:block;width:100%;margin:0 0 14px;overflow:hidden;background:var(--sand);border-radius:var(--radius-photo);break-inside:avoid}
+.guest-photo img{display:block;width:100%;height:auto}
 .rating-widget{display:flex;align-items:center;justify-content:center;min-width:150px;min-height:50px;padding:8px;background:var(--paper);border:1px solid var(--line)}
 .hero-art .hero-card-main{left:50%;right:auto;transform:translateX(-50%);border-radius:0}
 .hero-card-main:before{content:none}
@@ -357,9 +333,8 @@ html:not(.js) .card-actions,html.reveal-fallback .card-actions{display:none}
   .about-real-photos{gap:16px}
   .about-real-photos figure img{height:clamp(180px,30vw,280px)}
   .about-real-photos figure.about-photo-entrance img{height:clamp(240px,40vw,400px)}
-  .guest-gallery{gap:11px}
-  .guest-photo-overlay{padding:17px}
-  .guest-photo-arrow{bottom:16px;right:14px;width:32px;height:32px}
+  .guest-gallery{column-gap:11px}
+  .guest-photo{margin-bottom:11px}
 }
 
 @media(max-width:700px){
@@ -450,23 +425,8 @@ html:not(.js) .card-actions,html.reveal-fallback .card-actions{display:none}
   .value h3{font-size:var(--fs-xl);margin:17px 0 8px}
   .value p{font-size:var(--fs-s);max-width:none}
   .guests .section-intro>p{font-size:var(--fs-m)}
-  .guest-gallery-heading{margin:30px 0 13px;align-items:flex-start;flex-direction:column;gap:7px}
-  .guest-gallery-heading>span{font-size:var(--fs-xl)}
-  .guest-gallery-heading small{font-size:var(--fs-s)}
-  .guest-gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .guest-photo-overlay{padding:12px;background:linear-gradient(180deg,transparent 59%,rgba(0,29,24,.76) 100%)}
-  .guest-photo-counter{font-size:var(--fs-2xs);margin-bottom:6px}
-  .guest-photo-caption{font-size:var(--fs-lg);max-width:94%}
-  .guest-photo-arrow{display:none}
-  .guest-lightbox{padding:12px}
-  .guest-lightbox-top{font-size:var(--fs-xs)}
-  .guest-lightbox-close{width:44px;height:44px}
-  .guest-lightbox-content{position:relative;gap:0}
-  .guest-lightbox-image{max-width:100%;max-height:calc(100dvh - 170px)}
-  .guest-lightbox-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;flex-basis:44px;background:rgba(0,30,25,.65);z-index:2}
-  .guest-lightbox-prev{left:6px}
-  .guest-lightbox-next{right:6px}
-  .guest-lightbox-bottom{font-size:var(--fs-lg)}
+  .guest-gallery{columns:2;column-gap:10px}
+  .guest-photo{margin-bottom:10px}
   .contact-grid>div:first-child>p{font-size:var(--fs-m);line-height:1.65}
   .contact-panel{padding:24px}
   .contact-panel>div{padding-bottom:20px;margin-bottom:20px}
@@ -527,14 +487,10 @@ html:not(.js) .card-actions,html.reveal-fallback .card-actions{display:none}
   .ny .ny-garland{opacity:.6}
 }
 
-@media(max-width:360px){
-  .guest-photo-caption{font-size:var(--fs-lg)}
-}
-
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  .reveal,.progress,.button,.work-card,.guest-photo img,.about-real-photos figure img,.work-card:hover .work-visual img{transition:none}
+  .reveal,.progress,.button,.work-card,.about-real-photos figure img,.work-card:hover .work-visual img{transition:none}
   html.js:not(.reveal-fallback) .reveal:not(.visible){opacity:1;transform:none}
-  .button:hover,.work-card:hover,.guest-photo:hover img,.guest-photo:focus-visible img,.about-real-photos figure:hover img,.work-card:hover .work-visual img{transform:none}
+  .button:hover,.work-card:hover,.about-real-photos figure:hover img,.work-card:hover .work-visual img{transform:none}
   .ny .ny-garland,.ny .ny-snow,.ny .ny-cert-snow{animation:none}
 }

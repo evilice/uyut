@@ -30,7 +30,7 @@ const out = await withBrowser(async ({ call, evaluate, sleep }) => {
 
   // Ленивые картинки не должны попасть в снимок недогруженными: прокручиваем
   // страницу, принудительно ставим eager и ждём naturalWidth > 0 у всех, у кого
-  // вообще есть src/srcset (пустой #guestLightboxImage не считаем).
+  // вообще есть src/srcset.
   const total = await evaluate(`document.documentElement.scrollHeight`);
   await evaluate(`document.documentElement.style.scrollBehavior='auto'; 'ok'`);
   for (let y = 0; y < total; y += H) {

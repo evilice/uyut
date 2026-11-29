@@ -7,7 +7,6 @@ const out = await withBrowser(async ({ evaluate, sleep }) => {
     L.push([label, await evaluate(`({
       modal:document.getElementById('modal').open,
       detail:document.getElementById('detailModal').open,
-      lightbox:document.getElementById('guestLightbox').open,
       lock:document.body.classList.contains('lock'),
       bodyOverflow:getComputedStyle(document.body).overflow,
       scrollable:document.documentElement.scrollHeight>window.innerHeight
@@ -15,7 +14,7 @@ const out = await withBrowser(async ({ evaluate, sleep }) => {
   };
 
   await snap('исходное состояние');
-  await evaluate(`document.querySelector('[data-form="booking"]').click(); 'x'`); await snap('открыт booking');
+  await evaluate(`document.querySelector('#cards .book').click(); 'x'`); await snap('открыт booking');
   await evaluate(`document.querySelector('#modal [data-close]').click(); 'x'`); await snap('закрыт booking крестиком');
 
   await evaluate(`document.querySelector('#cards .detail').click(); 'x'`); await snap('открыт detail');
@@ -24,9 +23,6 @@ const out = await withBrowser(async ({ evaluate, sleep }) => {
   await evaluate(`document.querySelector('#cards .detail').click(); 'x'`); await sleep(200);
   await evaluate(`document.getElementById('detailBook').click(); 'x'`); await snap('detail -> booking (без залипания lock)');
   await evaluate(`document.querySelector('#modal [data-close]').click(); 'x'`); await snap('закрыт booking после перехода');
-
-  await evaluate(`document.querySelector('.guest-photo').click(); 'x'`); await snap('открыт лайтбокс');
-  await evaluate(`document.getElementById('guestLightboxClose').click(); 'x'`); await snap('закрыт лайтбокс (lock снят)');
 
   return L;
 });
