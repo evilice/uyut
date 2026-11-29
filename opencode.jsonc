@@ -1,0 +1,20 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // В этом проекте Kaiten и mcp-sf не нужны: серверы отключены только здесь.
+  // Глобальная конфигурация не меняется. Проектный конфиг заменяет сервер целиком,
+  // поэтому type и url повторены; секреты остаются в глобальном конфиге.
+  "mcp": {
+    "servers": {
+      "kaiten-mcp": {
+        "type": "remote",
+        "url": "https://api.easykassa.ru/main-kaiten-mcp/mcp",
+        "disabled": true
+      },
+      "mcp-sf": {
+        "type": "remote",
+        "url": "http://5.9.19.242:8848/mcp",
+        "disabled": true
+      }
+    }
+  }
+}
