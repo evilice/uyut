@@ -55,6 +55,13 @@ def fail(message):
     sys.exit(1)
 
 
+def write_text_atomic(path, text):
+    """Пишет через временный файл, чтобы прерывание не оставило половину."""
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
+
+
 def esc(value):
     return html.escape(str(value), quote=True)
 
@@ -193,8 +200,20 @@ def check_invariants(text, workshops, categories):
         raise RuntimeError('в index.html должен быть ровно один id="cards"')
     if text.count('class="workshop-grid"') != 1:
         raise RuntimeError('в index.html должен быть ровно один .workshop-grid (без вложенных)')
+    if text.count('id="workFilters"') != 1:
+        raise RuntimeError('в index.html должен быть ровно один id="workFilters"')
+    if text.count('id="workEmpty"') != 1:
+        raise RuntimeError('в index.html должен быть ровно один id="workEmpty"')
+    if text.count('id="workFilterStatus"') != 1:
+        raise RuntimeError('в index.html должен быть ровно один id="workFilterStatus"')
     if text.index('id="workFilters"') > text.index('id="cards"'):
         raise RuntimeError("#workFilters должен находиться до #cards")
+    if not re.search(r'<div[^>]*\bid="workFilters"[^>]*\bhidden\b', text):
+        raise RuntimeError("панель фильтра должна быть скрыта атрибутом hidden")
+    if not re.search(r'<p[^>]*\bid="workEmpty"[^>]*\bhidden\b', text):
+        raise RuntimeError("заглушка должна быть скрыта атрибутом hidden")
+    if not (text.index('id="cards"') < text.index('id="workEmpty"') < text.index(END)):
+        raise RuntimeError("#workEmpty должен находиться внутри @catalog-блока")
 
     defaults = DEFAULT_FILTER_RE.findall(text)
     if len(defaults) != 1:
@@ -209,6 +228,8 @@ def check_invariants(text, workshops, categories):
         raise RuntimeError("первая кнопка фильтра должна быть newyear")
     if buttons[-1] != "all":
         raise RuntimeError("последняя кнопка фильтра должна быть all")
+    if defaults[0] not in buttons:
+        raise RuntimeError(f"для data-default-filter нет кнопки: {defaults[0]!r}")
 
     expected_keys = set(filter_keys(workshops))
     if set(buttons) != expected_keys:
@@ -245,6 +266,7 @@ def main():
 
     source = INDEX.read_text(encoding="utf-8")
     snapshot = source
+    catalog_snapshot = CATALOG.read_text(encoding="utf-8") if CATALOG.exists() else None
 
     catalog = f"{START}\n{cards}\n{EMPTY_STATE}\n{END}"
     if BLOCK_RE.search(source):
@@ -268,7 +290,7 @@ def main():
     expected_pictures = outside.count("<!--@adapted") + len(workshops)
 
     try:
-        INDEX.write_text(updated, encoding="utf-8")
+        write_text_atomic(INDEX, updated)
         subprocess.run([sys.executable, str(WIRE)], check=True)
         wired = INDEX.read_text(encoding="utf-8")
         got = wired.count("<!--@adapted")
@@ -279,13 +301,17 @@ def main():
         version = hashlib.sha1(js.encode("utf-8")).hexdigest()[:8]
         if not VERSION_RE.search(wired):
             raise RuntimeError("в index.html не найдена строка assets/js/catalog.js?v=…")
-        wired = VERSION_RE.sub(lambda m: m.group(1) + version, wired, count=1)
-        CATALOG.write_text(js, encoding="utf-8")
-        INDEX.write_text(wired, encoding="utf-8")
+        wired = VERSION_RE.sub(lambda m: m.group(1) + version, wired)
+        write_text_atomic(CATALOG, js)
+        write_text_atomic(INDEX, wired)
         check_invariants(wired, workshops, categories)
-    except Exception as exc:  # noqa: BLE001 — откатываем index.html на любое падение
-        INDEX.write_text(snapshot, encoding="utf-8")
-        print(f"build-catalog: откат index.html: {exc}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 — откатываем index.html и catalog.js
+        write_text_atomic(INDEX, snapshot)
+        if catalog_snapshot is None:
+            CATALOG.unlink(missing_ok=True)
+        else:
+            write_text_atomic(CATALOG, catalog_snapshot)
+        print(f"build-catalog: откат index.html и catalog.js: {exc}", file=sys.stderr)
         sys.exit(1)
 
     size = INDEX.stat().st_size

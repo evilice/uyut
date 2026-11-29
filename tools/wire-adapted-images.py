@@ -28,6 +28,12 @@ SIZES = {
 DROP_ATTRS = {"src", "width", "height", "srcset", "sizes", "decoding", "data-full", "data-full-dims"}
 
 
+def write_text_atomic(path, text):
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
+
+
 def sizes_for(src, cls):
     if cls == "brand-logo":
         return SIZES["logo-header"]
@@ -115,7 +121,7 @@ def main():
         return build_picture(entry, attrs)
 
     out = re.sub(r'<img\b[^>]*/>', repl, src_html)
-    open(p, "w", encoding="utf-8").write(out)
+    write_text_atomic(Path(p), out)
 
     print(f"обёрнуто <img> → <picture>: {len(wrapped)}")
     uniq_skip = sorted(set(skipped))
