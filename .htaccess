@@ -1,5 +1,14 @@
 Options -Indexes
 
+# --- Исходники фото и данные сборки не публикуются ---
+# В репозитории их нет; правило закрывает старые копии, оставшиеся на хостинге.
+<IfModule mod_alias.c>
+    RedirectMatch 404 ^/assets/(?:master-classes-jpeg|embedded|about|guests|data)(?:/|$)
+</IfModule>
+<FilesMatch "^(?:gift-certificate-original|logo-original-(?:crop|full)|workshop-(?:facade|sign))\.jpg$">
+    Require all denied
+</FilesMatch>
+
 # --- Конфигурация почты не должна читаться извне ---
 <Files "mail-settings.php">
     Require all denied

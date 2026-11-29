@@ -37,7 +37,7 @@
         "Добавим живописные детали и завершим работу."
       ],
       "result": "Объёмная картина с выбранным фруктовым или ягодным мотивом.",
-      "image": "assets/embedded/original-01.png"
+      "image": "assets/master-classes-jpeg/photo-16.jpg"
     },
     {
       "title": "Картина Чебурашка",
@@ -73,7 +73,7 @@
         "Добавим декор и завершим композицию."
       ],
       "result": "Торт, оформленный как авторская картина.",
-      "image": "assets/embedded/original-03.png"
+      "image": "assets/master-classes-jpeg/photo-17.jpg"
     },
     {
       "title": "Дофаминовое зеркало",
@@ -89,7 +89,7 @@
         "Добавим детали, которые сделают зеркало вашим."
       ],
       "result": "Зеркало с авторской объёмной рамкой.",
-      "image": "assets/embedded/original-04.png",
+      "image": "assets/master-classes-jpeg/photo-18.jpg",
       "categories": [
         "decor",
         "kids"
@@ -252,13 +252,13 @@
         "Добавим узоры и мелкие детали."
       ],
       "result": "Гипсовый поднос с собственной росписью.",
-      "image": "assets/embedded/original-06.png"
+      "image": "assets/master-classes-jpeg/photo-19.jpg"
     },
     {
       "title": "Дубайский шоколад",
       "age": "5+",
       "duration": "1,5 часа",
-      "price": 1800,
+      "price": 2000,
       "category": "food",
       "description": "Приготовим шоколадную плитку с хрустящей начинкой и оформим её. Познакомимся с процессом сборки десерта и подготовим сладкий подарок.",
       "steps": [

@@ -1,0 +1,33 @@
+# В образ не нужны: секреты, CA, история git, документация, инструменты,
+# тесты и legacy PHP (Dockerfile копирует только публичные файлы и server/*.js).
+.git
+node_modules
+.env
+.env.*
+certs
+docs
+tools
+deploy
+server/test
+server/legacy
+opencode.jsonc
+.htaccess
+
+# Исходные фото и данные сборки: сайту не нужны, в образ не кладём
+assets/master-classes-jpeg
+assets/embedded
+assets/about
+assets/guests
+assets/data
+assets/gift-certificate-original.jpg
+assets/logo-original-crop.jpg
+assets/logo-original-full.jpg
+assets/workshop-facade.jpg
+assets/workshop-sign.jpg
+*.log
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.rar

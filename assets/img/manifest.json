@@ -2,8 +2,8 @@
  "assets/master-classes-jpeg/photo-01.jpg": {
   "source": "assets/master-classes-jpeg/photo-01.jpg",
   "natural": [
-   1536,
-   2048
+   1440,
+   1920
   ],
   "css_max": 385,
   "css_mobile": 362,
@@ -11,13 +11,13 @@
    {
     "webp": {
      "path": "assets/img/classes/photo-01-770.webp",
-     "bytes": 56934,
+     "bytes": 41578,
      "w": 770,
      "h": 1027
     },
     "avif": {
      "path": "assets/img/classes/photo-01-770.avif",
-     "bytes": 29997,
+     "bytes": 22559,
      "w": 770,
      "h": 1027
     }
@@ -27,8 +27,8 @@
  "assets/master-classes-jpeg/photo-02.jpg": {
   "source": "assets/master-classes-jpeg/photo-02.jpg",
   "natural": [
-   1536,
-   2048
+   1440,
+   1920
   ],
   "css_max": 385,
   "css_mobile": 362,
@@ -36,13 +36,13 @@
    {
     "webp": {
      "path": "assets/img/classes/photo-02-770.webp",
-     "bytes": 80740,
+     "bytes": 125920,
      "w": 770,
      "h": 1027
     },
     "avif": {
      "path": "assets/img/classes/photo-02-770.avif",
-     "bytes": 38820,
+     "bytes": 59635,
      "w": 770,
      "h": 1027
     }
@@ -52,8 +52,8 @@
  "assets/master-classes-jpeg/photo-03.jpg": {
   "source": "assets/master-classes-jpeg/photo-03.jpg",
   "natural": [
-   1004,
-   1200
+   1440,
+   1920
   ],
   "css_max": 385,
   "css_mobile": 362,
@@ -61,15 +61,15 @@
    {
     "webp": {
      "path": "assets/img/classes/photo-03-770.webp",
-     "bytes": 59996,
+     "bytes": 83418,
      "w": 770,
-     "h": 920
+     "h": 1027
     },
     "avif": {
      "path": "assets/img/classes/photo-03-770.avif",
-     "bytes": 34703,
+     "bytes": 42970,
      "w": 770,
-     "h": 920
+     "h": 1027
     }
    }
   ]
@@ -127,24 +127,24 @@
  "assets/master-classes-jpeg/photo-06.jpg": {
   "source": "assets/master-classes-jpeg/photo-06.jpg",
   "natural": [
-   1200,
-   1600
+   720,
+   1280
   ],
   "css_max": 385,
   "css_mobile": 362,
   "grid": [
    {
     "webp": {
-     "path": "assets/img/classes/photo-06-770.webp",
-     "bytes": 87584,
-     "w": 770,
-     "h": 1027
+     "path": "assets/img/classes/photo-06-720.webp",
+     "bytes": 73742,
+     "w": 720,
+     "h": 1280
     },
     "avif": {
-     "path": "assets/img/classes/photo-06-770.avif",
-     "bytes": 41884,
-     "w": 770,
-     "h": 1027
+     "path": "assets/img/classes/photo-06-720.avif",
+     "bytes": 40420,
+     "w": 720,
+     "h": 1280
     }
    }
   ]
@@ -152,8 +152,8 @@
  "assets/master-classes-jpeg/photo-07.jpg": {
   "source": "assets/master-classes-jpeg/photo-07.jpg",
   "natural": [
-   1536,
-   2048
+   1440,
+   1920
   ],
   "css_max": 385,
   "css_mobile": 362,
@@ -161,13 +161,13 @@
    {
     "webp": {
      "path": "assets/img/classes/photo-07-770.webp",
-     "bytes": 99390,
+     "bytes": 126318,
      "w": 770,
      "h": 1027
     },
     "avif": {
      "path": "assets/img/classes/photo-07-770.avif",
-     "bytes": 45723,
+     "bytes": 54085,
      "w": 770,
      "h": 1027
     }
@@ -177,8 +177,8 @@
  "assets/master-classes-jpeg/photo-08.jpg": {
   "source": "assets/master-classes-jpeg/photo-08.jpg",
   "natural": [
-   941,
-   1672
+   1122,
+   1402
   ],
   "css_max": 385,
   "css_mobile": 362,
@@ -186,15 +186,15 @@
    {
     "webp": {
      "path": "assets/img/classes/photo-08-770.webp",
-     "bytes": 148458,
+     "bytes": 74806,
      "w": 770,
-     "h": 1368
+     "h": 962
     },
     "avif": {
      "path": "assets/img/classes/photo-08-770.avif",
-     "bytes": 71849,
+     "bytes": 35760,
      "w": 770,
-     "h": 1368
+     "h": 962
     }
    }
   ]
@@ -202,8 +202,8 @@
  "assets/master-classes-jpeg/photo-09.jpg": {
   "source": "assets/master-classes-jpeg/photo-09.jpg",
   "natural": [
-   2048,
-   1536
+   1440,
+   1920
   ],
   "css_max": 385,
   "css_mobile": 362,
@@ -211,15 +211,15 @@
    {
     "webp": {
      "path": "assets/img/classes/photo-09-770.webp",
-     "bytes": 51514,
+     "bytes": 88674,
      "w": 770,
-     "h": 578
+     "h": 1027
     },
     "avif": {
      "path": "assets/img/classes/photo-09-770.avif",
-     "bytes": 24973,
+     "bytes": 44516,
      "w": 770,
-     "h": 578
+     "h": 1027
     }
    }
   ]
@@ -252,8 +252,8 @@
  "assets/master-classes-jpeg/photo-11.jpg": {
   "source": "assets/master-classes-jpeg/photo-11.jpg",
   "natural": [
-   1536,
-   2048
+   1440,
+   1920
   ],
   "css_max": 385,
   "css_mobile": 362,
@@ -261,13 +261,13 @@
    {
     "webp": {
      "path": "assets/img/classes/photo-11-770.webp",
-     "bytes": 131774,
+     "bytes": 165634,
      "w": 770,
      "h": 1027
     },
     "avif": {
      "path": "assets/img/classes/photo-11-770.avif",
-     "bytes": 59350,
+     "bytes": 70846,
      "w": 770,
      "h": 1027
     }
@@ -327,8 +327,8 @@
  "assets/master-classes-jpeg/photo-14.jpg": {
   "source": "assets/master-classes-jpeg/photo-14.jpg",
   "natural": [
-   2048,
-   1799
+   1440,
+   1920
   ],
   "css_max": 385,
   "css_mobile": 362,
@@ -336,15 +336,15 @@
    {
     "webp": {
      "path": "assets/img/classes/photo-14-770.webp",
-     "bytes": 95304,
+     "bytes": 79194,
      "w": 770,
-     "h": 676
+     "h": 1027
     },
     "avif": {
      "path": "assets/img/classes/photo-14-770.avif",
-     "bytes": 40369,
+     "bytes": 39712,
      "w": 770,
-     "h": 676
+     "h": 1027
     }
    }
   ]
@@ -352,8 +352,8 @@
  "assets/master-classes-jpeg/photo-15.jpg": {
   "source": "assets/master-classes-jpeg/photo-15.jpg",
   "natural": [
-   1536,
-   2048
+   1440,
+   1920
   ],
   "css_max": 385,
   "css_mobile": 362,
@@ -361,40 +361,115 @@
    {
     "webp": {
      "path": "assets/img/classes/photo-15-770.webp",
-     "bytes": 62754,
+     "bytes": 97918,
      "w": 770,
      "h": 1027
     },
     "avif": {
      "path": "assets/img/classes/photo-15-770.avif",
-     "bytes": 32786,
+     "bytes": 44562,
      "w": 770,
      "h": 1027
     }
    }
   ]
  },
- "assets/embedded/original-01.png": {
-  "source": "assets/embedded/original-01.png",
+ "assets/master-classes-jpeg/photo-16.jpg": {
+  "source": "assets/master-classes-jpeg/photo-16.jpg",
   "natural": [
-   753,
-   563
+   1920,
+   1440
   ],
   "css_max": 385,
   "css_mobile": 362,
   "grid": [
    {
     "webp": {
-     "path": "assets/img/classes/original-01-753.webp",
-     "bytes": 46240,
-     "w": 753,
-     "h": 563
+     "path": "assets/img/classes/photo-16-770.webp",
+     "bytes": 70904,
+     "w": 770,
+     "h": 578
     },
     "avif": {
-     "path": "assets/img/classes/original-01-753.avif",
-     "bytes": 23572,
-     "w": 753,
-     "h": 563
+     "path": "assets/img/classes/photo-16-770.avif",
+     "bytes": 29927,
+     "w": 770,
+     "h": 578
+    }
+   }
+  ]
+ },
+ "assets/master-classes-jpeg/photo-17.jpg": {
+  "source": "assets/master-classes-jpeg/photo-17.jpg",
+  "natural": [
+   1086,
+   1448
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/classes/photo-17-770.webp",
+     "bytes": 89134,
+     "w": 770,
+     "h": 1027
+    },
+    "avif": {
+     "path": "assets/img/classes/photo-17-770.avif",
+     "bytes": 45099,
+     "w": 770,
+     "h": 1027
+    }
+   }
+  ]
+ },
+ "assets/master-classes-jpeg/photo-18.jpg": {
+  "source": "assets/master-classes-jpeg/photo-18.jpg",
+  "natural": [
+   1440,
+   1920
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/classes/photo-18-770.webp",
+     "bytes": 44682,
+     "w": 770,
+     "h": 1027
+    },
+    "avif": {
+     "path": "assets/img/classes/photo-18-770.avif",
+     "bytes": 27395,
+     "w": 770,
+     "h": 1027
+    }
+   }
+  ]
+ },
+ "assets/master-classes-jpeg/photo-19.jpg": {
+  "source": "assets/master-classes-jpeg/photo-19.jpg",
+  "natural": [
+   1440,
+   1920
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/classes/photo-19-770.webp",
+     "bytes": 86814,
+     "w": 770,
+     "h": 1027
+    },
+    "avif": {
+     "path": "assets/img/classes/photo-19-770.avif",
+     "bytes": 43797,
+     "w": 770,
+     "h": 1027
     }
    }
   ]
@@ -424,56 +499,6 @@
    }
   ]
  },
- "assets/embedded/original-03.png": {
-  "source": "assets/embedded/original-03.png",
-  "natural": [
-   753,
-   563
-  ],
-  "css_max": 385,
-  "css_mobile": 362,
-  "grid": [
-   {
-    "webp": {
-     "path": "assets/img/classes/original-03-753.webp",
-     "bytes": 78950,
-     "w": 753,
-     "h": 563
-    },
-    "avif": {
-     "path": "assets/img/classes/original-03-753.avif",
-     "bytes": 34701,
-     "w": 753,
-     "h": 563
-    }
-   }
-  ]
- },
- "assets/embedded/original-04.png": {
-  "source": "assets/embedded/original-04.png",
-  "natural": [
-   753,
-   563
-  ],
-  "css_max": 385,
-  "css_mobile": 362,
-  "grid": [
-   {
-    "webp": {
-     "path": "assets/img/classes/original-04-753.webp",
-     "bytes": 27966,
-     "w": 753,
-     "h": 563
-    },
-    "avif": {
-     "path": "assets/img/classes/original-04-753.avif",
-     "bytes": 17009,
-     "w": 753,
-     "h": 563
-    }
-   }
-  ]
- },
  "assets/embedded/original-05.png": {
   "source": "assets/embedded/original-05.png",
   "natural": [
@@ -493,31 +518,6 @@
     "avif": {
      "path": "assets/img/classes/original-05-753.avif",
      "bytes": 55897,
-     "w": 753,
-     "h": 563
-    }
-   }
-  ]
- },
- "assets/embedded/original-06.png": {
-  "source": "assets/embedded/original-06.png",
-  "natural": [
-   753,
-   563
-  ],
-  "css_max": 385,
-  "css_mobile": 362,
-  "grid": [
-   {
-    "webp": {
-     "path": "assets/img/classes/original-06-753.webp",
-     "bytes": 31964,
-     "w": 753,
-     "h": 563
-    },
-    "avif": {
-     "path": "assets/img/classes/original-06-753.avif",
-     "bytes": 17219,
      "w": 753,
      "h": 563
     }

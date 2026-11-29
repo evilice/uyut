@@ -98,10 +98,13 @@ def validate(data, manifest):
         if w["title"] in seen:
             fail(f"дубль title: {w['title']!r}")
         seen.add(w["title"])
-        if w["image"] not in manifest:
+        entry = manifest.get(w["image"])
+        if not entry:
             fail(f"запись {n}: {w['image']} нет в assets/img/manifest.json")
-        if not (ROOT / w["image"]).is_file():
-            fail(f"запись {n}: файл {w['image']} не найден")
+        # Исходники в репозитории не хранятся — проверяем собранное превью.
+        grid = entry.get("grid") or []
+        if not grid or not (ROOT / grid[0]["webp"]["path"]).is_file():
+            fail(f"запись {n}: нет превью для {w['image']} — запустите build-adapted-images.py")
     return workshops, categories
 
 

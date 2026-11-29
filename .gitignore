@@ -5,6 +5,7 @@ Thumbs.db
 *.save
 *.swp
 *.log
+__pycache__/
 
 # Node: секреты и зависимости не коммитим (B1)
 .env
@@ -13,6 +14,18 @@ npm-debug.log*
 
 # Локальный CA Минцифры для TLS к MAX (B2.6); в продакшене /etc/uyut/certs
 certs/
+
+# Исходные фото: хранятся во внешнем архиве, в репозитории и на сайте не нужны.
+# На время пересборки превью их возвращают в эти пути (см. tools/README.md).
+/assets/master-classes-jpeg/
+/assets/embedded/
+/assets/about/
+/assets/guests/
+/assets/gift-certificate-original.jpg
+/assets/logo-original-crop.jpg
+/assets/logo-original-full.jpg
+/assets/workshop-facade.jpg
+/assets/workshop-sign.jpg
 
 # Локальные архивы: в старых были тестовые заявки и чужой почтовый ключ
 *.zip

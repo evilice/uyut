@@ -2,7 +2,8 @@
 """
 Адаптивные изображения для сайта «УЮТ» (пункт 2 аудита 2026-11-21).
 
-Исходники в assets/ НЕ трогаются. Результат:
+Исходники в репозитории НЕ хранятся: они лежат во внешнем архиве и на время сборки
+возвращаются в пути, указанные в TABLE. Без них скрипт ничего не пишет. Результат:
   assets/img/<группа>/<имя>-<ширина>.{webp,avif}
   assets/img/manifest.json      — для человека и для проверок
   assets/js/images.js           — карта вариантов для JS-рендера (карточки/модалка/лайтбокс)
@@ -31,8 +32,9 @@ OUT = "assets/img"
 WEBP_Q, WEBP_M, AVIF_Q = 78, 6, 45
 
 # Явная таблица: src -> (css_max, css_mobile) — измерено в Chromium на 4 вьюпортах
-CLASSES = {f"assets/master-classes-jpeg/photo-{i:02d}.jpg": (385, 362) for i in range(1, 16)}
-CLASSES.update({f"assets/embedded/original-{i:02d}.png": (385, 362) for i in range(1, 7)})
+CLASSES = {f"assets/master-classes-jpeg/photo-{i:02d}.jpg": (385, 362) for i in range(1, 20)}
+# original-02/05 остались единственными фото из старой вставки; остальные заменены на photo-16…19
+CLASSES.update({f"assets/embedded/original-{i:02d}.png": (385, 362) for i in (2, 5)})
 
 TABLE = {
     "classes": CLASSES,
@@ -135,15 +137,20 @@ def main():
         print(f"images.js: {emit_js_map(prev)/1024:.1f} КБ, записей {len(prev)}")
         return
 
+    missing = sorted(src for sources in TABLE.values() for src in sources
+                     if not os.path.exists(os.path.join(ROOT, src)))
+    if missing:
+        print("build-adapted-images: нет исходников (они не хранятся в репозитории,\n"
+              "верните их из архива в указанные пути):", file=sys.stderr)
+        print("\n".join(f"  {src}" for src in missing), file=sys.stderr)
+        sys.exit(1)
+
     manifest, tot_in, tot_webp, tot_avif = {}, 0, 0, 0
     for group, sources in TABLE.items():
         out_dir = os.path.join(ROOT, OUT, group)
         os.makedirs(out_dir, exist_ok=True)
         for src, (css_max, css_mobile) in sources.items():
             abspath = os.path.join(ROOT, src)
-            if not os.path.exists(abspath):
-                print(f"!! нет {src}")
-                continue
             im = normalize(abspath)
             base = os.path.splitext(os.path.basename(src))[0]
             grid_ws = widths_for(im, css_max, css_mobile)
