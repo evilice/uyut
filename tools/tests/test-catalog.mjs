@@ -37,12 +37,20 @@ if (CASE === 'blocked') {
         initial, newyear, all:state(),
       };
     })()`);
+    const degraded = await evaluate(`(()=>{
+      const actions=document.querySelector('#cards .card-actions');
+      return {
+        class:document.documentElement.classList.contains('catalog-unavailable'),
+        actions:getComputedStyle(actions).display,
+        note:document.querySelector('.catalog-unavailable-note')?.textContent||'',
+      };
+    })()`);
     await evaluate(`document.querySelector('#cards .book').click(); 'x'`);
     await sleep(80);
     await evaluate(`document.querySelector('#modal [data-close]')?.click(); 'x'`);
     await evaluate(`document.querySelector('#cards .detail').click(); 'x'`);
     await sleep(80);
-    return { cards, pics, filter, newErrors: errors.slice(before) };
+    return { cards, pics, filter, degraded, newErrors: errors.slice(before) };
   }, {
     beforeNavigate: async ({ call }) => {
       await call('Network.enable');
@@ -54,6 +62,7 @@ if (CASE === 'blocked') {
   check('фильтр инициализирован без catalog.js', out.filter.ready === true && out.filter.panel === 'flex', `${out.filter.ready}/${out.filter.panel}`);
   check('без catalog.js: newyear → 0 карточек и заглушка', out.filter.newyear.visible === 0 && out.filter.newyear.emptyVisible && out.filter.newyear.pressed.join(',') === 'newyear', JSON.stringify(out.filter.newyear));
   check('без catalog.js: all возвращает карточки', out.filter.all.visible === out.cards && !out.filter.all.emptyVisible && out.filter.all.pressed.join(',') === 'all', JSON.stringify(out.filter.all));
+  check('без catalog.js: CTA скрыты и есть пояснение', out.degraded.class && out.degraded.actions === 'none' && out.degraded.note.length > 0, JSON.stringify(out.degraded));
   check('клики не бросают исключений', out.newErrors.length === 0, out.newErrors.join(' | '));
 } else {
   const out = await withBrowser(async ({ evaluate, errors }) => {
@@ -134,7 +143,15 @@ if (CASE === 'blocked') {
         dataI:cards.map(c=>c.querySelector('.detail').dataset.i).join(','),
       };
     })()`);
-    return { ...r, filter, newErrors: errors.slice(before) };
+    const degraded = await evaluate(`(()=>{
+      const actions=document.querySelector('#cards .card-actions');
+      return {
+        class:document.documentElement.classList.contains('catalog-unavailable'),
+        actions:getComputedStyle(actions).display,
+        note:!!document.querySelector('.catalog-unavailable-note'),
+      };
+    })()`);
+    return { ...r, filter, degraded, newErrors: errors.slice(before) };
   });
 
   check('catalog.js загрузился', out.catalogLoaded, `N=${out.N}, cards=${out.cards}`);
@@ -157,6 +174,7 @@ if (CASE === 'blocked') {
   check('карточки не удалены, data-i по порядку', out.filter.cardsInDom === out.N && out.filter.dataI === Array.from({ length: out.N }, (_, i) => i).join(','), out.filter.dataI);
   check('«Подробнее» работает после фильтрации', out.filter.detailOpen === true && out.filter.detailTitle.length > 0, JSON.stringify({ open: out.filter.detailOpen, title: out.filter.detailTitle }));
   check('«Записаться» работает после фильтрации', out.filter.bookingOpen === true && out.filter.bookingWorkshop.length > 0, JSON.stringify({ open: out.filter.bookingOpen, workshop: out.filter.bookingWorkshop }));
+  check('с catalog.js CTA доступны', out.degraded.class === false && out.degraded.actions === 'flex' && out.degraded.note === false, JSON.stringify(out.degraded));
   check('нет исключений в консоли', out.newErrors.length === 0, out.newErrors.join(' | '));
 }
 

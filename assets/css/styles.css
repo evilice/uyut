@@ -220,7 +220,7 @@ dialog.modal::backdrop{background:transparent}
 html.js:not(.reveal-fallback) .reveal:not(.visible){opacity:0;transform:translateY(22px)}
 .reveal.visible{opacity:1;transform:none}
 html.reveal-fallback .reveal{opacity:1;transform:none}
-html:not(.js) .card-actions,html.reveal-fallback .card-actions{display:none}
+html:not(.js) .card-actions,html.reveal-fallback .card-actions,html.catalog-unavailable .card-actions{display:none}
 .reveal-delay{transition-delay:.15s}
 .work-visual{position:relative;overflow:hidden;padding:0;aspect-ratio:1/1;height:auto;min-height:0}
 .work-visual img{width:100%;height:100%;min-height:0;object-fit:cover;display:block;transition:transform .5s ease}

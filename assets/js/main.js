@@ -1,4 +1,17 @@
-const workshops = window.WORKSHOPS || [];
+const workshops = Array.isArray(window.WORKSHOPS) ? window.WORKSHOPS : [];
+const catalogCardCount = document.querySelectorAll('#cards .work-card').length;
+const catalogReady = catalogCardCount > 0 && workshops.length >= catalogCardCount;
+if (!catalogReady) {
+ document.documentElement.classList.add('catalog-unavailable');
+ const grid = document.getElementById('cards');
+ if (grid) {
+  const note = document.createElement('p');
+  note.className = 'work-empty catalog-unavailable-note';
+  note.setAttribute('role', 'status');
+  note.textContent = 'Описание и запись временно недоступны. Попробуйте обновить страницу.';
+  grid.after(note);
+ }
+}
 // Адаптивные картинки из assets/img/* (генерит tools/build-adapted-images.py).
 // Если пути нет в карте IMG_VARIANTS — отдаём исходник: деградация до «как было», а не битая картинка.
 const IMG_SIZES_DETAIL = "(min-width:701px) 820px, calc(100vw - 40px)";
