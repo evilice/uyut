@@ -153,13 +153,16 @@ def filters_html(categories, workshops):
     labels = {**categories, "all": ALL_LABEL}
     buttons = "".join(
         f'<button type="button" class="work-filter" data-filter="{esc(key)}" '
-        f'aria-pressed="false">{esc(labels[key])}</button>'
+        f'aria-controls="cards" aria-pressed="false">{esc(labels[key])}</button>'
         for key in filter_keys(workshops)
     )
     return (
         f"{FILTERS_START}\n"
-        f'<div class="work-filters" id="workFilters" data-default-filter="{DEFAULT_FILTER}">'
-        f"{buttons}</div>\n"
+        f'<div class="work-filters" id="workFilters" role="group" '
+        f'aria-label="Фильтр мастер-классов" data-default-filter="{DEFAULT_FILTER}" hidden>'
+        f"{buttons}"
+        '<p class="visually-hidden" id="workFilterStatus" role="status" aria-live="polite"></p>'
+        f"</div>\n"
         f"{FILTERS_END}"
     )
 

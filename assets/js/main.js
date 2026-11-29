@@ -130,10 +130,11 @@ try{
  const workFilters=document.getElementById('workFilters');
  const workCards=[...document.querySelectorAll('#cards .work-card')];
  const workEmpty=document.getElementById('workEmpty');
- if(!workFilters||!workEmpty)throw new Error('нет разметки фильтра');
+ const workStatus=document.getElementById('workFilterStatus');
+ if(!workFilters||!workEmpty||!workStatus)throw new Error('нет разметки фильтра');
  const workButtons=[...workFilters.querySelectorAll('.work-filter')];
  const workKeys=new Set(workButtons.map(b=>b.dataset.filter));
- const applyWorkFilter=key=>{
+ const applyWorkFilter=(key,announce=false)=>{
   const active=workKeys.has(key)?key:'all';
   workButtons.forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter===active?'true':'false'));
   let visible=0;
@@ -143,15 +144,21 @@ try{
    if(show)visible++;
   });
   workEmpty.hidden=visible>0;
+  workStatus.textContent=announce?(visible?`Показано мастер-классов: ${visible}`:'Мастер-классы с этим тегом не найдены'):'';
  };
  workFilters.addEventListener('click',e=>{
   const button=e.target.closest?.('.work-filter');
-  if(button&&workFilters.contains(button))applyWorkFilter(button.dataset.filter);
+  if(button&&workFilters.contains(button))applyWorkFilter(button.dataset.filter,true);
  });
  applyWorkFilter(workFilters.dataset.defaultFilter);
+ workFilters.hidden=false;
  document.documentElement.classList.add('filters-ready');
 }catch(err){
  document.documentElement.classList.remove('filters-ready');
+ const panel=document.getElementById('workFilters');
+ if(panel)panel.hidden=true;
+ const empty=document.getElementById('workEmpty');
+ if(empty)empty.hidden=true;
  document.querySelectorAll('#cards .work-card[hidden]').forEach(card=>{card.hidden=false});
  document.querySelectorAll('.work-filter').forEach(b=>b.setAttribute('aria-pressed','false'));
  console.error('filter init failed',err);

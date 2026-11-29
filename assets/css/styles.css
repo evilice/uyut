@@ -107,6 +107,7 @@ h1,h2,h3,p{margin-top:0}
 .work-card[hidden]{display:none}
 .work-empty{grid-column:1/-1;margin:0;padding:32px 0;text-align:center;color:var(--on-dark)}
 .work-empty[hidden]{display:none}
+.work-filters[hidden]{display:none}
 html:not(.filters-ready) .work-filters{display:none}
 .work-visual{position:relative;overflow:hidden;background:var(--sand);aspect-ratio:1/1;height:auto;min-height:0}
 /* .work-visual:before{content:'';position:absolute;width:230px;height:230px;border-radius:50%;background:rgba(255,255,255,.25);right:-45px;top:-65px} */
@@ -502,7 +503,7 @@ html:not(.js) .card-actions,html.reveal-fallback .card-actions{display:none}
 
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  .reveal,.progress,.button,.work-card,.about-real-photos figure img,.work-card:hover .work-visual img{transition:none}
+  .reveal,.progress,.button,.work-card,.work-filter,.about-real-photos figure img,.work-card:hover .work-visual img{transition:none}
   html.js:not(.reveal-fallback) .reveal:not(.visible){opacity:1;transform:none}
   .button:hover,.work-card:hover,.about-real-photos figure:hover img,.work-card:hover .work-visual img{transform:none}
   .ny .ny-garland,.ny .ny-snow,.ny .ny-cert-snow{animation:none}
