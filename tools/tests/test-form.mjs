@@ -1,26 +1,36 @@
-// Проверки веток ответа формы заявки (пункт 6).
-// Контракт send.php: только {success, message}; ключа stored там нет и не будет
-// (PHP заменяется Node.js). Поэтому проверяем успех, 503, сеть и «лишний» stored:
-// даже если сервер его пришлёт, интерфейс не должен обещать несуществующее сохранение.
+// Проверки формы заявки: payload, режимы, ветки ответа, ошибки и фокус.
+// Контракт POST /api/feedback: {success, message, field?}; ключа stored нет.
+// Даты в фикстурах считаются от текущего дня, иначе тест устареет.
 import { withBrowser } from './cdp.mjs';
 
 const fails = [];
 const check = (name, ok, detail = '') => {
-  if (!ok) fails.push(name + (detail ? ': ' + detail : ''));
-  console.log((ok ? 'ok   ' : 'FAIL ') + name + (detail ? ' → ' + detail : ''));
+  const shown = detail && typeof detail === 'object' ? JSON.stringify(detail) : detail;
+  if (!ok) fails.push(name + (shown ? ': ' + shown : ''));
+  console.log((ok ? 'ok   ' : 'FAIL ') + name + (shown ? ' → ' + shown : ''));
 };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const raceOk = x => x.during.busy === 'true' && x.during.disabled && x.during.text === 'Отправляем…' &&
+  x.afterFirst.busy === 'true' && x.afterFirst.disabled && !x.afterFirst.formHidden &&
+  !x.afterFirst.successVisible && x.afterFirst.errorHidden && x.afterFirst.name === 'Новый черновик' &&
+  x.final.formHidden && x.final.successVisible;
 
 const scenario = async (evaluate, sleep, stub, label) => {
   await evaluate(`(()=>{
-    window.fetch = ${stub};
+    window.__lastPayload=null;
+    window.fetch=async(url,opts)=>{
+      window.__lastPayload=JSON.parse(opts.body);
+      return (${stub})();
+    };
     document.querySelector('[data-form="booking"]').click();
-    const f=document.getElementById('modalForm');
-    f.querySelector('[name=name]').value='Тест Тестов';
-    f.querySelector('[name=phone]').value='+7 999 000-00-00';
-    f.querySelector('[name=email]').value='test@example.com';
-    f.querySelector('[name=people]').value='2';
-    f.querySelector('[name=date]').value='2026-12-01T12:00';
-    f.querySelector('[name=personalDataConsent]').checked=true;
+    const f=document.getElementById('modalForm'), e=f.elements;
+    e.name.value='Тест Тестов';
+    e.phone.value='+7 999 000-00-00';
+    e.email.value='test@example.com';
+    e.people.value='2';
+    const d=new Date(Date.now()+7*864e5), p=n=>String(n).padStart(2,'0');
+    e.date.value=\`\${d.getFullYear()}-\${p(d.getMonth()+1)}-\${p(d.getDate())}T12:00\`;
+    e.personalDataConsent.checked=true;
     f.requestSubmit();
     return true;
   })()`);
@@ -28,6 +38,7 @@ const scenario = async (evaluate, sleep, stub, label) => {
   const s = await evaluate(`(()=>{
     const f=document.getElementById('modalForm'), s=document.getElementById('success');
     return {
+      payload: window.__lastPayload,
       successVisible: !s.classList.contains('hidden'),
       h3: s.querySelector('h3').textContent,
       p: s.querySelector('p').textContent,
@@ -37,6 +48,10 @@ const scenario = async (evaluate, sleep, stub, label) => {
       warningRole: f.querySelector('.send-error')?.getAttribute('role') || '',
       submit: document.getElementById('submitRequest').textContent.trim(),
       submitDisabled: document.getElementById('submitRequest').disabled,
+      name: f.elements.name.value,
+      phone: f.elements.phone.value,
+      consent: f.elements.personalDataConsent.checked,
+      formType: f.elements.formType.value,
     };
   })()`);
   return { ...s, label };
@@ -44,8 +59,132 @@ const scenario = async (evaluate, sleep, stub, label) => {
 
 const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
   const before = errors.length;
+  await evaluate(`window.__waitFor=async(fn,ms=2000)=>{const end=Date.now()+ms;while(!fn()){if(Date.now()>end)throw new Error('waitFor timeout');await new Promise(r=>setTimeout(r,10));}};`);
+  const payloads = await evaluate(`(async()=>{
+    const d=new Date(Date.now()+7*864e5), p=n=>String(n).padStart(2,'0');
+    const ymd=\`\${d.getFullYear()}-\${p(d.getMonth()+1)}-\${p(d.getDate())}\`;
+    const fill=(mode)=>{
+      openForm(mode, mode==='booking'?'Гончарный круг':'');
+      const e=document.getElementById('modalForm').elements;
+      e.name.value='Анна';
+      e.phone.value='+7 908 540-38-88';
+      e.email.value='anna@example.org';
+      e.contact.value='Telegram';
+      e.comment.value='Хотим впервые';
+      e.personalDataConsent.checked=true;
+      if(mode==='booking'){e.people.value='2';e.date.value=\`\${ymd}T12:00\`;}
+      if(mode==='event'){e.format.value='Корпоратив';e.guests.value='6';e.eventDate.value=ymd;e.place.value='Мастерская';}
+      if(mode==='certificate'){e.sum.value='2000';}
+    };
+    const send=async(mode)=>{
+      fill(mode);
+      window.__payload=null;
+      window.fetch=async(url,opts)=>{
+        window.__payload=JSON.parse(opts.body);
+        return {ok:true,status:200,json:async()=>({success:true})};
+      };
+      document.getElementById('modalForm').requestSubmit();
+      await window.__waitFor(()=>!document.getElementById('success').classList.contains('hidden'));
+      return window.__payload;
+    };
+    return {booking:await send('booking'),event:await send('event'),certificate:await send('certificate')};
+  })()`);
+
+  const fieldError = await evaluate(`(async()=>{
+    openForm('booking','Гончарный круг');
+    const f=document.getElementById('modalForm'), e=f.elements;
+    e.name.value='Анна';
+    e.phone.value='+7 908 540-38-88';
+    e.personalDataConsent.checked=true;
+    window.fetch=async()=>({ok:false,status:422,json:async()=>({success:false,message:'Укажите корректный номер телефона.',field:'phone'})});
+    f.requestSubmit();
+    await window.__waitFor(()=>!document.getElementById('formError').hidden);
+    const err=document.getElementById('formError');
+    const first={
+      text:err.textContent,
+      role:err.getAttribute('role'),
+      focus:document.activeElement?.name||'',
+      invalid:e.phone.getAttribute('aria-invalid'),
+      described:e.phone.getAttribute('aria-describedby'),
+    };
+    e.comment.value='изменил другое поле';
+    e.comment.dispatchEvent(new Event('input',{bubbles:true}));
+    window.fetch=async()=>({ok:false,status:422,json:async()=>({success:false,message:'Укажите имя.',field:'name'})});
+    f.requestSubmit();
+    await window.__waitFor(()=>err.textContent==='Укажите имя.');
+    return {
+      first,
+      second:{
+        text:err.textContent,
+        phoneInvalid:e.phone.getAttribute('aria-invalid'),
+        phoneDescribed:e.phone.getAttribute('aria-describedby'),
+        nameInvalid:e.name.getAttribute('aria-invalid'),
+        nameDescribed:e.name.getAttribute('aria-describedby'),
+      },
+    };
+  })()`);
+
+  const race = await evaluate(`(async()=>{
+    const run=async(firstKind)=>{
+      let first, second;
+      window.fetch=()=>new Promise((resolve,reject)=>{
+        if(!first)first={resolve,reject};else second={resolve,reject};
+      });
+      openForm('booking');
+      const f=document.getElementById('modalForm'), e=f.elements, submit=document.getElementById('submitRequest');
+      e.name.value='Старый черновик';
+      e.phone.value='+7 908 540-38-88';
+      e.personalDataConsent.checked=true;
+      f.requestSubmit();
+      await window.__waitFor(()=>!!first);
+      closeModal();
+      openForm('booking');
+      e.name.value='Новый черновик';
+      f.requestSubmit();
+      await window.__waitFor(()=>!!second);
+      const during={busy:f.getAttribute('aria-busy'),disabled:submit.disabled,text:submit.textContent.trim()};
+      if(firstKind==='success')first.resolve({ok:true,status:200,json:async()=>({success:true})});
+      else first.reject(new Error('stale'));
+      await new Promise(r=>setTimeout(r,30));
+      const afterFirst={
+        busy:f.getAttribute('aria-busy'),
+        disabled:submit.disabled,
+        formHidden:f.classList.contains('hidden'),
+        successVisible:!document.getElementById('success').classList.contains('hidden'),
+        errorHidden:document.getElementById('formError').hidden,
+        name:e.name.value,
+      };
+      second.resolve({ok:true,status:200,json:async()=>({success:true})});
+      await window.__waitFor(()=>f.classList.contains('hidden'));
+      return {during,afterFirst,final:{formHidden:f.classList.contains('hidden'),successVisible:!document.getElementById('success').classList.contains('hidden')}};
+    };
+    return {success:await run('success'),error:await run('error')};
+  })()`);
+
+  const timeout = await evaluate(`(async()=>{
+    const real=window.setTimeout.bind(window), seen=[];
+    window.setTimeout=(fn,ms,...args)=>{seen.push(ms);return real(fn,ms===25000?40:ms,...args);};
+    window.fetch=(url,opts)=>new Promise((resolve,reject)=>{
+      opts.signal.addEventListener('abort',()=>reject(new DOMException('aborted','AbortError')),{once:true});
+    });
+    openForm('booking');
+    const f=document.getElementById('modalForm'), e=f.elements, submit=document.getElementById('submitRequest');
+    e.name.value='Анна';
+    e.phone.value='+7 908 540-38-88';
+    e.personalDataConsent.checked=true;
+    f.requestSubmit();
+    const during={busy:f.getAttribute('aria-busy'),disabled:submit.disabled,text:submit.textContent.trim()};
+    await window.__waitFor(()=>!f.hasAttribute('aria-busy'));
+    window.setTimeout=real;
+    return {
+      timeoutMs:seen.includes(25000),
+      during,
+      after:{busy:f.hasAttribute('aria-busy'),disabled:submit.disabled,text:submit.textContent.trim(),formHidden:f.classList.contains('hidden'),error:document.getElementById('formError').textContent,errorHidden:document.getElementById('formError').hidden},
+    };
+  })()`);
+
   const ok = await scenario(evaluate, sleep,
-    `async () => ({ok:true, status:200, json: async () => ({success:true, message:'Заявка отправлена'})})`,
+    `async () => ({ok:true, status:200, json: async () => ({success:true, message:'Заявка передана оператору.'})})`,
     'успех');
   const bad = await scenario(evaluate, sleep,
     `async () => ({ok:false, status:503, json: async () => ({success:false, message:'Не удалось отправить'})})`,
@@ -56,11 +195,26 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
   const stored = await scenario(evaluate, sleep,
     `async () => ({ok:true, status:200, json: async () => ({success:true, stored:true})})`,
     'лишний stored');
-  return { ok, bad, offline, stored, newErrors: errors.slice(before) };
+  return { payloads, fieldError, race, timeout, ok, bad, offline, stored, newErrors: errors.slice(before) };
 });
 
+const bookingKeys = ['formType','_honey','name','phone','email','contact','workshop','people','date','comment','personalDataConsent'].sort();
+const eventKeys = ['formType','_honey','name','phone','email','contact','format','guests','eventDate','place','comment','personalDataConsent'].sort();
+const certKeys = ['formType','_honey','name','phone','email','contact','sum','comment','personalDataConsent'].sort();
+
+check('payload booking: ровно поля контракта', same(Object.keys(out.payloads.booking).sort(), bookingKeys), Object.keys(out.payloads.booking).sort());
+check('payload event: без полей booking/certificate', same(Object.keys(out.payloads.event).sort(), eventKeys), Object.keys(out.payloads.event).sort());
+check('payload certificate: без полей booking/event', same(Object.keys(out.payloads.certificate).sort(), certKeys), Object.keys(out.payloads.certificate).sort());
+check('payload: нет служебных ключей и чужих значений', !('Тип заявки' in out.payloads.booking) && !('Согласие на обработку персональных данных' in out.payloads.booking) && out.payloads.event.format === 'Корпоратив' && out.payloads.certificate.sum === '2000');
+check('422: текст сервера, фокус и aria на поле', out.fieldError.first.text === 'Укажите корректный номер телефона.' && out.fieldError.first.role === 'alert' && out.fieldError.first.focus === 'phone' && out.fieldError.first.invalid === 'true' && out.fieldError.first.described === 'formError', out.fieldError.first);
+check('новая 422 снимает aria со старого поля', out.fieldError.second.text === 'Укажите имя.' && out.fieldError.second.phoneInvalid === null && out.fieldError.second.phoneDescribed === null && out.fieldError.second.nameInvalid === 'true' && out.fieldError.second.nameDescribed === 'formError', out.fieldError.second);
+check('запоздалый успех не стирает новый черновик', raceOk(out.race.success), out.race.success);
+check('запоздалая ошибка не попадает в новый черновик', raceOk(out.race.error), out.race.error);
+check('во время запроса aria-busy и кнопка выключены', out.timeout.during.busy === 'true' && out.timeout.during.disabled && out.timeout.during.text === 'Отправляем…', out.timeout.during);
+check('таймаут 25 с: ошибка, кнопка активна, aria-busy снят', out.timeout.timeoutMs && !out.timeout.after.busy && !out.timeout.after.disabled && !out.timeout.after.formHidden && !out.timeout.after.errorHidden && out.timeout.after.text.startsWith('Повторить отправку') && out.timeout.after.error === 'Сервер не ответил вовремя. Попробуйте ещё раз или позвоните: +7 (908) 540-38-88.', out.timeout);
 check('успех: форма скрыта, показан успех', out.ok.formHidden && out.ok.successVisible, JSON.stringify(out.ok));
 check('успех: заголовок и иконка', out.ok.h3 === 'Заявка отправлена' && out.ok.icon === '✓', `${out.ok.h3} / ${out.ok.icon}`);
+check('успех: поля и согласие очищены', out.ok.name === '' && out.ok.phone === '' && !out.ok.consent && out.ok.formType === '', out.ok);
 check('503: форма остаётся, ошибка видна', !out.bad.formHidden && !out.bad.successVisible && out.bad.warning.length > 0, JSON.stringify(out.bad));
 check('503: ошибка объявляется скринридером', out.bad.warningRole === 'alert');
 check('503: кнопка снова активна', !out.bad.submitDisabled && out.bad.submit.startsWith('Повторить отправку'), out.bad.submit);

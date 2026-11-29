@@ -35,6 +35,7 @@ const MODE_FIELDSETS = {
 };
 const formError = document.getElementById('formError');
 const phoneText = document.querySelector('.contact-phone')?.textContent.trim() || '+7 (908) 540-38-88';
+let submitId = 0;
 // Та же таймзона, что и на сервере: иначе клиентский min разъедется с 422.
 function updateDateMins() {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -47,8 +48,15 @@ function updateDateMins() {
   document.querySelector('[name="date"]').min = `${ymd}T${hm}`;
   document.querySelector('[name="eventDate"]').min = ymd;
 }
+function clearFormError() {
+  formError.hidden = true;
+  formError.textContent = '';
+  form.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
+  form.querySelectorAll('[aria-describedby="formError"]').forEach(el => el.removeAttribute('aria-describedby'));
+}
 function openForm(type, workshop = '') {
   const mode = Object.hasOwn(FORM_MODES, type) ? type : 'booking';
+  submitId += 1;
   document.body.classList.add('lock');
   if (!modal.open) modal.showModal();
   focusDialog(modal);
@@ -66,10 +74,7 @@ function openForm(type, workshop = '') {
   document.getElementById('modalDesc').textContent = FORM_MODES[mode].desc;
   form.classList.remove('hidden');
   document.getElementById('success').classList.add('hidden');
-  formError.hidden = true;
-  formError.textContent = '';
-  form.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
-  form.querySelectorAll('[aria-describedby="formError"]').forEach(el => el.removeAttribute('aria-describedby'));
+  clearFormError();
   const submit = document.getElementById('submitRequest');
   submit.disabled = false;
   submit.textContent = 'Отправить заявку';
@@ -79,6 +84,7 @@ function openForm(type, workshop = '') {
   updateDateMins();
 }
 function showFormError(message, field) {
+  clearFormError();
   formError.textContent = message;
   formError.hidden = false;
   const el = field ? form.elements.namedItem(field) : null;
@@ -119,6 +125,7 @@ document.addEventListener('click',e=>{
 // Отправка заявок. Успех показывается только после ответа сервиса.
 form.addEventListener('submit', async e=>{
  e.preventDefault();
+ clearFormError();
  const phone=form.elements.phone;
  const digits=phone.value.replace(/\D/g,'');
  if(digits.length<10||digits.length>15){
@@ -128,7 +135,7 @@ form.addEventListener('submit', async e=>{
   return;
  }
  phone.setCustomValidity('');
- formError.hidden=true;formError.textContent='';
+ const id=++submitId;
  const submit=document.getElementById('submitRequest'), success=document.getElementById('success');
  const payload=Object.fromEntries(new FormData(form).entries());
  form.setAttribute('aria-busy','true');
@@ -141,6 +148,7 @@ form.addEventListener('submit', async e=>{
   try{result=await response.json();}catch(_){}
   if(!result||typeof result!=='object')result={};
   if(!response.ok||result.success!==true)throw new Error('Сервис не подтвердил отправку');
+  if(id!==submitId)return;
   form.reset();
   form.elements.formType.value='';
   form.elements.workshop.value='';
@@ -152,6 +160,7 @@ form.addEventListener('submit', async e=>{
   success.classList.remove('hidden');
   success.focus();
  }catch(err){
+  if(id!==submitId)return;
   const serverMessage=typeof result.message==='string'&&result.message.trim()?result.message:'';
   const timeout=err?.name==='AbortError'||controller.signal.aborted;
   const message=timeout?`Сервер не ответил вовремя. Попробуйте ещё раз или позвоните: ${phoneText}.`:serverMessage||`Заявка не отправлена. Проверьте подключение и попробуйте ещё раз. Если ошибка повторится, позвоните: ${phoneText}.`;
@@ -160,7 +169,7 @@ form.addEventListener('submit', async e=>{
   showFormError(message,typeof result.field==='string'?result.field:'');
  }finally{
   clearTimeout(timer);
-  form.removeAttribute('aria-busy');
+  if(id===submitId)form.removeAttribute('aria-busy');
  }
 });
 
