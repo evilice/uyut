@@ -11,7 +11,73 @@ function adaptedPicture(src, alt, sizes, eager){
   `<img src="${v.webp[0]}" alt="${alt}" srcset="${ss(v.webp)}" sizes="${sizes}" width="${v.ratio[0]}" height="${v.ratio[1]}"${load} decoding="async"></picture>`;
 }
 const modal=document.getElementById('modal'), form=document.getElementById('modalForm');
-function openForm(type,workshop=''){document.body.classList.add('lock');if(!modal.open)modal.showModal();focusDialog(modal);document.getElementById('formType').value=type;document.getElementById('workshopInput').value=workshop||'Помогите выбрать мастер-класс';const event=type==='event',cert=type==='certificate';document.getElementById('modalKicker').textContent=event?'Мероприятие':cert?'Подарочный сертификат':'Запись';document.getElementById('modalTitle').textContent=event?'Обсудить мероприятие':cert?'Купить сертификат':'Записаться';document.getElementById('modalDesc').textContent=event?'Расскажите, какой повод планируете, сколько будет гостей и где хотите провести мероприятие. Мы предложим подходящие мастер-классы и согласуем детали.':cert?'Мы свяжемся с вами, чтобы оформить сертификат и согласовать способ оплаты.':'Выбранное занятие уже указано в форме. Оставьте контакты — мы свяжемся с вами.';document.getElementById('bookingFields').classList.toggle('hidden',event||cert);document.getElementById('eventFields').classList.toggle('hidden',!event);document.getElementById('certFields').classList.toggle('hidden',!cert);document.getElementById('workshopField').classList.toggle('hidden',event||cert);form.classList.remove('hidden');document.getElementById('success').classList.add('hidden')}
+const FORM_MODES = {
+  booking: {
+    kicker: 'Запись',
+    title: 'Записаться',
+    desc: 'Оставьте контакты — поможем выбрать занятие и согласуем детали.',
+  },
+  event: {
+    kicker: 'Мероприятие',
+    title: 'Обсудить мероприятие',
+    desc: 'Расскажите, какой повод планируете, сколько будет гостей и где хотите провести мероприятие. Мы предложим подходящие мастер-классы и согласуем детали.',
+  },
+  certificate: {
+    kicker: 'Подарочный сертификат',
+    title: 'Купить сертификат',
+    desc: 'Мы свяжемся с вами, чтобы оформить сертификат и согласовать способ оплаты.',
+  },
+};
+const MODE_FIELDSETS = {
+  booking: document.getElementById('bookingFields'),
+  event: document.getElementById('eventFields'),
+  certificate: document.getElementById('certFields'),
+};
+const formError = document.getElementById('formError');
+const phoneText = document.querySelector('.contact-phone')?.textContent.trim() || '+7 (908) 540-38-88';
+// Та же таймзона, что и на сервере: иначе клиентский min разъедется с 422.
+function updateDateMins() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Saratov', year: 'numeric', month: '2-digit',
+    day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date());
+  const get = type => parts.find(p => p.type === type)?.value || '00';
+  const ymd = `${get('year')}-${get('month')}-${get('day')}`;
+  const hm = `${get('hour')}:${get('minute')}`;
+  document.querySelector('[name="date"]').min = `${ymd}T${hm}`;
+  document.querySelector('[name="eventDate"]').min = ymd;
+}
+function openForm(type, workshop = '') {
+  const mode = Object.hasOwn(FORM_MODES, type) ? type : 'booking';
+  document.body.classList.add('lock');
+  if (!modal.open) modal.showModal();
+  focusDialog(modal);
+  document.getElementById('formType').value = mode;
+  if (mode === 'booking') {
+    document.getElementById('workshopInput').value = workshop || '';
+    document.getElementById('workshopTitle').textContent = workshop || 'Помогите выбрать мастер-класс';
+  }
+  Object.entries(MODE_FIELDSETS).forEach(([name, fieldset]) => {
+    fieldset.disabled = name !== mode;
+    fieldset.hidden = name !== mode;
+  });
+  document.getElementById('modalKicker').textContent = FORM_MODES[mode].kicker;
+  document.getElementById('modalTitle').textContent = FORM_MODES[mode].title;
+  document.getElementById('modalDesc').textContent = FORM_MODES[mode].desc;
+  form.classList.remove('hidden');
+  document.getElementById('success').classList.add('hidden');
+  formError.hidden = true;
+  formError.textContent = '';
+  form.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
+  form.querySelectorAll('[aria-describedby="formError"]').forEach(el => el.removeAttribute('aria-describedby'));
+  const submit = document.getElementById('submitRequest');
+  submit.disabled = false;
+  submit.textContent = 'Отправить заявку';
+  form.removeAttribute('aria-busy');
+  submit.removeAttribute('aria-busy');
+  form.elements.phone.setCustomValidity('');
+  updateDateMins();
+}
 function closeModal(){if(modal.open)modal.close()}
 const detail=document.getElementById('detailModal');
 function openDetail(i){const w=workshops[i];if(!w)return;document.body.classList.add('lock');if(!detail.open)detail.showModal();focusDialog(detail);document.getElementById('detailTitle').textContent=w.title;document.getElementById('detailMeta').innerHTML=`${w.age} &nbsp;·&nbsp; ${w.duration} &nbsp;·&nbsp; <strong>${w.price.toLocaleString('ru-RU')} ₽</strong>`;document.getElementById('detailShort').textContent=w.description;document.getElementById('detailSteps').replaceChildren(...w.steps.map(x=>{const li=document.createElement('li');li.textContent=x;return li}));document.getElementById('detailResult').textContent=w.result;document.getElementById('detailVisual').innerHTML=adaptedPicture(w.image,w.title,IMG_SIZES_DETAIL,true);document.getElementById('detailBook').onclick=()=>{closeDetail();openForm('booking',w.title)}}
@@ -35,12 +101,6 @@ document.addEventListener('click',e=>{
  if(e.target.matches('[data-detail-close]'))closeDetail();
 });
 // Отправка заявок через почтовый шлюз. Успех показывается только после ответа сервиса.
-const bookingRequired = [...document.querySelectorAll('#bookingFields [required]')];
-const eventRequired = [...document.querySelectorAll('#eventFields input[name="eventName"], #eventFields input[name="eventPhone"]')];
-const certRequired = [...document.querySelectorAll('#certFields input[name="certName"], #certFields input[name="certPhone"]')];
-function setModeRequired(mode){bookingRequired.forEach(el => el.required = mode === 'booking');eventRequired.forEach(el => el.required = mode === 'event');certRequired.forEach(el => el.required = mode === 'certificate');}
-const originalOpenForm = openForm;
-openForm = function(type, workshop=''){originalOpenForm(type, workshop);setModeRequired(type);form.classList.remove('hidden');document.getElementById('success').classList.add('hidden');form.querySelectorAll('[aria-invalid]').forEach(el=>el.removeAttribute('aria-invalid'));const submit=document.getElementById('submitRequest');submit.disabled=false;submit.innerHTML='Отправить заявку';const warning=form.querySelector('.send-error');if(warning)warning.remove();};
 form.addEventListener('submit', async e=>{
  e.preventDefault();if(!form.reportValidity())return;
  const submit=document.getElementById('submitRequest'), success=document.getElementById('success');
@@ -57,7 +117,7 @@ form.addEventListener('submit', async e=>{
   success.querySelector('span').textContent='✓';
   success.classList.remove('hidden');
   success.focus();
- }catch(err){submit.disabled=false;submit.innerHTML='Повторить отправку <b aria-hidden="true">↻</b>';let warning=form.querySelector('.send-error');if(!warning){warning=document.createElement('p');warning.className='send-error';warning.setAttribute('role','alert');warning.tabIndex=-1;submit.insertAdjacentElement('beforebegin',warning);}warning.textContent='Заявка не отправлена. Проверьте подключение и попробуйте ещё раз. Если ошибка повторится, свяжитесь с мастерской по телефону.';warning.focus();}
+ }catch(err){submit.disabled=false;submit.innerHTML='Повторить отправку <b aria-hidden="true">↻</b>';formError.textContent='Заявка не отправлена. Проверьте подключение и попробуйте ещё раз. Если ошибка повторится, свяжитесь с мастерской по телефону.';formError.hidden=false;formError.focus();}
 });
 
 const burger=document.getElementById('burger'),mobile=document.getElementById('mobileMenu');
