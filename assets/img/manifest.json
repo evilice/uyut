@@ -761,8 +761,8 @@
  "assets/about/entrance.jpg": {
   "source": "assets/about/entrance.jpg",
   "natural": [
-   960,
-   1280
+   1920,
+   1440
   ],
   "css_max": 1120,
   "css_mobile": 362,
@@ -770,29 +770,29 @@
    {
     "webp": {
      "path": "assets/img/about/entrance-724.webp",
-     "bytes": 87914,
+     "bytes": 37132,
      "w": 724,
-     "h": 965
+     "h": 543
     },
     "avif": {
      "path": "assets/img/about/entrance-724.avif",
-     "bytes": 38877,
+     "bytes": 17962,
      "w": 724,
-     "h": 965
+     "h": 543
     }
    },
    {
     "webp": {
-     "path": "assets/img/about/entrance-960.webp",
-     "bytes": 141438,
-     "w": 960,
-     "h": 1280
+     "path": "assets/img/about/entrance-1920.webp",
+     "bytes": 143398,
+     "w": 1920,
+     "h": 1440
     },
     "avif": {
-     "path": "assets/img/about/entrance-960.avif",
-     "bytes": 68306,
-     "w": 960,
-     "h": 1280
+     "path": "assets/img/about/entrance-1920.avif",
+     "bytes": 79511,
+     "w": 1920,
+     "h": 1440
     }
    }
   ]

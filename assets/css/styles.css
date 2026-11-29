@@ -230,7 +230,7 @@ html:not(.js) .card-actions,html.reveal-fallback .card-actions{display:none}
 .about-real-photos figure{margin:0;position:relative;min-width:0;max-width:100%;display:flex;flex-direction:column}
 .about-real-photos figure.about-photo-entrance{grid-column:1/-1}
 .about-real-photos figure img{display:block;width:100%;max-width:100%;height:clamp(220px,30vw,340px);object-fit:cover;object-position:center;border-radius:var(--radius-photo);box-shadow:var(--shadow-card);transition:transform .4s ease}
-.about-real-photos figure.about-photo-entrance img{height:clamp(300px,42vw,520px)}
+.about-real-photos figure.about-photo-entrance img{height:clamp(300px,42vw,520px);object-position:center 33%}
 .about-real-photos figure:hover img{transform:translateY(-3px)}
 .about-real-photos figcaption{padding:14px 2px 0;color:var(--green);font:500 var(--fs-lg)/1.2 var(--serif);background:transparent;border:0}
 .guests{background:var(--paper)}
