@@ -22,7 +22,8 @@ cutover (B9).
 ## Что уже сделано
 
 - **Изображения.** Адаптивные AVIF/WebP: загружаемый вес главной снижен
-  с ~21.9 МБ до ~1.2 МБ. Исходники в `assets/` — единственные полные копии, не удалять.
+  с ~21.9 МБ до ~1.2 МБ. Исходники хранятся во внешнем архиве и в `assets/`
+  не входят; в репозитории — только собранные варианты (см. `tools/README.md`).
 - **Каталог.** 21 карточка статически лежит в `index.html`; источник истины —
   `assets/data/workshops.json`, генератор — `tools/build-catalog.py`.
   `catalog.js` — автогенерат, руками не править.
@@ -50,7 +51,7 @@ python3 tools/build-og-image.py         # после замены фото вх�
 Тексты, цены и порядок мастер-классов правятся только в `assets/data/workshops.json`.
 
 После правки `styles.css` / `main.js` / `images.js` поднять `?v=` в `index.html`.
-Сейчас: `styles.css` = 15, `main.js` = 15, `images.js` = 1; `catalog.js?v=` генератор
+Сейчас: `styles.css` = 15, `main.js` = 15, `images.js` = 4; `catalog.js?v=` генератор
 обновляет сам. Без этого годовой `immutable`-кэш держит старые файлы.
 
 ## Node-сервер (B1–B7)
@@ -82,6 +83,41 @@ python3 tools/build-og-image.py         # после замены фото вх�
   Важно: Node читает `NODE_EXTRA_CA_CERTS` при старте, раньше `--env-file`,
   поэтому npm-скрипты с `.env` загружают его через shell (`set -a; . ./.env`),
   а не через `--env-file`. Процедура целиком — в `docs/forms-plan-tasks/B2.md`.
+
+## Деплой (docker-compose, B9)
+
+Инфраструктура: `nginx` (единственный публикуемый порт — 80, позже 443)
+принимает все запросы и проксирует в `app` — Node со статикой и API. Порт app
+наружу не публикуется. Секреты — `.env` (права 600), CA Минцифры —
+`certs/russian_trusted.pem` (монтируется в контейнер, в образ не попадает).
+Кэш-заголовки и deny-list статики живут в Node (`server/app.js`), в nginx
+не дублируются.
+
+```bash
+cp .env.example .env   # заполнить MAX_BOT_TOKEN/MAX_CHAT_ID/SITE_ORIGIN
+docker compose up -d --build
+curl http://127.0.0.1/api/health
+```
+
+MAX-команды внутри контейнера (env уже задан compose'ом, `.env` внутри не нужен):
+
+```bash
+docker compose exec app node server/max-cli.js check
+docker compose exec app node server/max-cli.js send-test
+```
+
+Релиз и rollback — по тегу образа; старый контейнер останавливается до старта
+нового, поэтому два отправителя MAX не сосуществуют (лимит 2 msg/s сохранён):
+
+```bash
+IMAGE_TAG=<sha> docker compose build app
+IMAGE_TAG=<sha> docker compose up -d --no-deps app   # откат: предыдущий sha
+```
+
+Локальная проверка формы без TLS: `NODE_ENV=development docker compose up -d app`
+(в production-режиме http-страница получит `403` при отправке). Внимание:
+валидная заявка уходит в канал из `.env` — для локальных тестов использовать
+staging-бот/канал. Staging, cutover и мониторинг — в `docs/forms-plan-tasks/B9.md`.
 
 ## Проверки
 

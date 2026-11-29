@@ -1,0 +1,51 @@
+# Инфраструктура сайта «УЮТ» (B9): nginx — единая точка входа (:80, позже :443),
+# app — Node: статика + POST /api/feedback → MAX. Порт app наружу не публикуется:
+# снаружи доступен только nginx, app ходит в MAX через исходящие соединения.
+#
+# Секреты — в .env (права 600, в git не попадает; образец .env.example).
+# CA Минцифры — ./certs/russian_trusted.pem (монтируется, в образ не копируется).
+#
+# Запуск:   docker compose up -d --build
+# Релиз:    IMAGE_TAG=<sha> docker compose build app
+#           IMAGE_TAG=<sha> docker compose up -d --no-deps app
+# Откат:    IMAGE_TAG=<предыдущий sha> docker compose up -d --no-deps app
+# Проверки: docker compose exec app node server/max-cli.js check
+#
+# Будущая БД для заявок добавится сервисом db (postgres + том, без портов
+# наружу); только app имеет к ней доступ. См. docs/forms-plan-tasks/B9.md.
+
+services:
+  nginx:
+    image: nginx:1.28-alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+  app:
+    build: .
+    image: uyut-app:${IMAGE_TAG:-latest}
+    env_file: .env
+    # Контейнерные значения поверх .env (HOST/PUBLIC_DIR из .env здесь не используются).
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      PUBLIC_DIR: /app/public
+      NODE_ENV: ${NODE_ENV:-production}
+      TRUST_PROXY: "1"
+      NODE_EXTRA_CA_CERTS: /certs/russian_trusted.pem
+    volumes:
+      - ./certs/russian_trusted.pem:/certs/russian_trusted.pem:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # Graceful shutdown (SIGTERM в server/index.js): активные запросы завершаются.
+    stop_grace_period: 30s
+    restart: unless-stopped
