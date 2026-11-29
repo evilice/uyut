@@ -25,6 +25,7 @@ const out = await withBrowser(async ({ evaluate }) => evaluate(`(()=>{
     actionsHidden: getComputedStyle(document.querySelector('#cards .card-actions')).display==='none',
     filtersReady: document.documentElement.classList.contains('filters-ready'),
     filtersDisplay: getComputedStyle(document.getElementById('workFilters')).display,
+    filtersHiddenAttr: document.getElementById('workFilters').hasAttribute('hidden'),
     emptyDisplay: getComputedStyle(document.getElementById('workEmpty')).display,
     sections: [...document.querySelectorAll('section')].map(s=>Math.round(s.getBoundingClientRect().height)),
   };
@@ -37,6 +38,7 @@ check('нет скрытых .reveal', out.hiddenReveals === 0, `${out.hiddenRev
 check('кнопки карточек скрыты без JS', out.actionsHidden === true);
 check('filters-ready не выставлен', out.filtersReady === false);
 check('панель фильтра скрыта без JS', out.filtersDisplay === 'none', out.filtersDisplay);
+check('панель фильтра скрыта атрибутом hidden', out.filtersHiddenAttr === true);
 check('заглушка скрыта без JS', out.emptyDisplay === 'none', out.emptyDisplay);
 check('у всех секций ненулевая высота', out.sections.length > 0 && out.sections.every(h => h > 0), out.sections.join(','));
 

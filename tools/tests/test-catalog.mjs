@@ -19,6 +19,12 @@ if (CASE === 'blocked') {
       const wrap=document.getElementById('workFilters');
       const cards=[...document.querySelectorAll('#cards .work-card')];
       const empty=document.getElementById('workEmpty');
+      const buttons=[...wrap.querySelectorAll('.work-filter')];
+      const keys=buttons.map(b=>b.dataset.filter);
+      const tags=c=>(c.dataset.tags||'').split(' ').filter(Boolean);
+      const counts=Object.fromEntries(keys.map(k=>[k,cards.filter(c=>k==='all'||tags(c).includes(k)).length]));
+      const defaultKey=wrap.dataset.defaultFilter;
+      const initialKey=keys.includes(defaultKey)?defaultKey:'all';
       const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
       const state=()=>({
         visible:cards.filter(c=>!c.hidden&&getComputedStyle(c).display!=='none').length,
@@ -34,7 +40,7 @@ if (CASE === 'blocked') {
       return {
         ready:document.documentElement.classList.contains('filters-ready'),
         panel:getComputedStyle(wrap).display,
-        initial, newyear, all:state(),
+        keys,counts,defaultKey,initialKey,initial,newyear,all:state(),
       };
     })()`);
     const degraded = await evaluate(`(()=>{
@@ -60,7 +66,8 @@ if (CASE === 'blocked') {
   check('карточки видны без catalog.js', out.cards > 0, String(out.cards));
   check('picture на месте без catalog.js', out.pics === out.cards, `${out.pics}/${out.cards}`);
   check('фильтр инициализирован без catalog.js', out.filter.ready === true && out.filter.panel === 'flex', `${out.filter.ready}/${out.filter.panel}`);
-  check('без catalog.js: newyear → 0 карточек и заглушка', out.filter.newyear.visible === 0 && out.filter.newyear.emptyVisible && out.filter.newyear.pressed.join(',') === 'newyear', JSON.stringify(out.filter.newyear));
+  check('без catalog.js: дефолт из data-default-filter', out.filter.initial.pressed.length === 1 && out.filter.initial.pressed[0] === out.filter.initialKey && out.filter.initial.visible === out.filter.counts[out.filter.initialKey], JSON.stringify({ pressed: out.filter.initial.pressed, visible: out.filter.initial.visible }));
+  check('без catalog.js: newyear → ожидаемое число и заглушка', out.filter.newyear.visible === out.filter.counts.newyear && out.filter.newyear.pressed.join(',') === 'newyear' && out.filter.newyear.emptyVisible === (out.filter.counts.newyear === 0), JSON.stringify(out.filter.newyear));
   check('без catalog.js: all возвращает карточки', out.filter.all.visible === out.cards && !out.filter.all.emptyVisible && out.filter.all.pressed.join(',') === 'all', JSON.stringify(out.filter.all));
   check('без catalog.js: CTA скрыты и есть пояснение', out.degraded.class && out.degraded.actions === 'none' && out.degraded.note.length > 0, JSON.stringify(out.degraded));
   check('клики не бросают исключений', out.newErrors.length === 0, out.newErrors.join(' | '));
@@ -103,6 +110,12 @@ if (CASE === 'blocked') {
       const cards=[...document.querySelectorAll('#cards .work-card')];
       const empty=document.getElementById('workEmpty');
       const buttons=[...wrap.querySelectorAll('.work-filter')];
+      const keys=buttons.map(b=>b.dataset.filter);
+      const tags=c=>(c.dataset.tags||'').split(' ').filter(Boolean);
+      const titlesFor=key=>cards.filter(c=>key==='all'||tags(c).includes(key)).map(c=>c.querySelector('h3').textContent);
+      const counts=Object.fromEntries(keys.map(k=>[k,titlesFor(k).length]));
+      const defaultKey=wrap.dataset.defaultFilter;
+      const initialKey=keys.includes(defaultKey)?defaultKey:'all';
       const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
       const state=()=>({
         visible:cards.filter(c=>!c.hidden&&getComputedStyle(c).display!=='none').length,
@@ -118,11 +131,9 @@ if (CASE === 'blocked') {
       const initial=state();
       const newyear=await click('newyear');
       const kids=await click('kids');
-      const kidsCheck=cards.every(c=>{
-        const tags=(c.dataset.tags||'').split(' ');
-        return c.hidden!==tags.includes('kids');
-      });
-      const kidsTitles=cards.filter(c=>!c.hidden).map(c=>c.querySelector('h3').textContent);
+      const kidsCheck=cards.every(c=>c.hidden!==tags(c).includes('kids'));
+      const kidsTitles=titlesFor('kids');
+      const kidsVisible=cards.filter(c=>!c.hidden).map(c=>c.querySelector('h3').textContent);
       const first=cards.find(c=>!c.hidden);
       first.querySelector('.detail').click();
       const detail=document.getElementById('detailModal');
@@ -132,13 +143,21 @@ if (CASE === 'blocked') {
       const modal=document.getElementById('modal');
       const bookingOpen=modal.open, bookingWorkshop=document.getElementById('workshopInput').value;
       modal.querySelector('[data-close]').click();
+      await click('all');
+      const keyChecks={};
+      for(const key of keys)keyChecks[key]=await click(key);
       const all=await click('all');
       return {
         outside:!grid.contains(wrap),
         first:buttons[0]?.dataset.filter,
         last:buttons.at(-1)?.dataset.filter,
-        initial,newyear,kids,kidsCheck,kidsTitles,all,
+        keys,counts,defaultKey,initialKey,
+        initial,newyear,kids,kidsCheck,kidsTitles,kidsVisible,all,keyChecks,
         detailOpen,detailTitle,bookingOpen,bookingWorkshop,
+        groupRole:wrap.getAttribute('role'),
+        groupLabel:wrap.getAttribute('aria-label'),
+        controlsOk:buttons.every(b=>b.getAttribute('aria-controls')==='cards'),
+        status:document.getElementById('workFilterStatus')?.textContent||'',
         cardsInDom:cards.length,
         dataI:cards.map(c=>c.querySelector('.detail').dataset.i).join(','),
       };
@@ -165,15 +184,21 @@ if (CASE === 'blocked') {
   check('шаги в модалке = данным', out.stepsCheck.count === out.stepsCheck.expected && out.stepsCheck.equal && !out.stepsCheck.entity, JSON.stringify(out.stepsCheck));
   check('#workFilters есть и вне #cards', out.filter.outside === true);
   check('первая кнопка newyear, последняя all', out.filter.first === 'newyear' && out.filter.last === 'all', `${out.filter.first}/${out.filter.last}`);
-  check('после инициализации активна только «Все»', out.filter.initial.pressed.length === 1 && out.filter.initial.pressed[0] === 'all', out.filter.initial.pressed.join(','));
-  check('после инициализации видны все карточки', out.filter.initial.visible === out.N && out.filter.initial.emptyHidden === true, `${out.filter.initial.visible}/${out.N}`);
-  check('newyear → 0 карточек и видимая заглушка', out.filter.newyear.visible === 0 && out.filter.newyear.emptyVisible && out.filter.newyear.pressed.join(',') === 'newyear', JSON.stringify(out.filter.newyear));
-  check('kids → только карточки с kids', out.filter.kidsCheck && out.filter.kids.pressed.join(',') === 'kids', `${out.filter.kids.visible} видимых`);
-  check('kids → включает «Картину Чебурашка»', out.filter.kidsTitles.includes('Картина Чебурашка'), out.filter.kidsTitles.join(' | '));
+  check('дефолт взят из data-default-filter', out.filter.defaultKey.length > 0 && out.filter.initial.pressed.length === 1 && out.filter.initial.pressed[0] === out.filter.initialKey, JSON.stringify({ default: out.filter.defaultKey, pressed: out.filter.initial.pressed }));
+  check('дефолт показывает ожидаемое число карточек', out.filter.initial.visible === out.filter.counts[out.filter.initialKey] && out.filter.initial.emptyHidden === (out.filter.counts[out.filter.initialKey] > 0), JSON.stringify({ visible: out.filter.initial.visible, expected: out.filter.counts[out.filter.initialKey], empty: out.filter.initial.emptyHidden }));
+  check('newyear → ожидаемое число карточек', out.filter.newyear.visible === out.filter.counts.newyear && out.filter.newyear.pressed.join(',') === 'newyear' && out.filter.newyear.emptyHidden === (out.filter.counts.newyear > 0), JSON.stringify({ visible: out.filter.newyear.visible, expected: out.filter.counts.newyear, empty: out.filter.newyear.emptyHidden }));
+  check('kids → только карточки с kids', out.filter.kidsCheck && out.filter.kids.pressed.join(',') === 'kids' && out.filter.kids.visible === out.filter.counts.kids, `${out.filter.kids.visible} видимых`);
+  check('kids → состав совпадает с data-tags', JSON.stringify(out.filter.kidsVisible) === JSON.stringify(out.filter.kidsTitles), out.filter.kidsVisible.join(' | '));
   check('all → все карточки, заглушка скрыта', out.filter.all.visible === out.N && out.filter.all.emptyHidden && out.filter.all.pressed.join(',') === 'all', JSON.stringify(out.filter.all));
+  check('все ключи: видимость, pressed и заглушка', out.filter.keys.every(key => {
+    const state = out.filter.keyChecks[key];
+    return state.visible === out.filter.counts[key] && state.pressed.length === 1 && state.pressed[0] === key && state.emptyHidden === (out.filter.counts[key] > 0);
+  }), JSON.stringify(out.filter.counts));
   check('карточки не удалены, data-i по порядку', out.filter.cardsInDom === out.N && out.filter.dataI === Array.from({ length: out.N }, (_, i) => i).join(','), out.filter.dataI);
   check('«Подробнее» работает после фильтрации', out.filter.detailOpen === true && out.filter.detailTitle.length > 0, JSON.stringify({ open: out.filter.detailOpen, title: out.filter.detailTitle }));
   check('«Записаться» работает после фильтрации', out.filter.bookingOpen === true && out.filter.bookingWorkshop.length > 0, JSON.stringify({ open: out.filter.bookingOpen, workshop: out.filter.bookingWorkshop }));
+  check('фильтр сгруппирован и подписан', out.filter.groupRole === 'group' && out.filter.groupLabel.length > 0 && out.filter.controlsOk === true, JSON.stringify({ role: out.filter.groupRole, label: out.filter.groupLabel, controls: out.filter.controlsOk }));
+  check('результат фильтра объявляется', out.filter.status === `Показано мастер-классов: ${out.N}`, out.filter.status);
   check('с catalog.js CTA доступны', out.degraded.class === false && out.degraded.actions === 'flex' && out.degraded.note === false, JSON.stringify(out.degraded));
   check('нет исключений в консоли', out.newErrors.length === 0, out.newErrors.join(' | '));
 }
