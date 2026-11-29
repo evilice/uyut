@@ -1,61 +1,324 @@
-// HTTP-обработчик: статика из config.publicDir + JSON API (каркас B1).
-// Полные правила HTTP и безопасности (Origin, лимит тела, deny-list, кэш) — B3;
-// валидация payload — B4; текст события — B5; отправка в MAX — B6; лимит IP — B7.
-// Ответы API — всегда JSON с фиксированными текстами контракта §0.3.
+// HTTP-обработчик (B3): маршруты, статика, безопасность, конвейер заявки.
+// Rate limit по IP (B7) включён по умолчанию. Ответы API — всегда JSON
+// с фиксированными текстами контракта §0.3; клиенту не отдаются err.message,
+// токен, chat id и ответ MAX. В лог — только класс/код, без PII.
 import sirv from 'sirv';
+import { validatePayload, ValidationError } from './validate.js';
+import { renderMaxMessage } from './render.js';
+import { MaxNotConfiguredError, MaxDeliveryError } from './max.js';
 
-function sendJson(res, status, body) {
+const MSG = {
+  ok: 'Заявка передана оператору.',
+  bad: 'Некорректные данные формы.',
+  origin: 'Недопустимый источник заявки.',
+  notFound: 'Не найдено.',
+  method: 'Используйте форму на сайте.',
+  large: 'Слишком большой запрос.',
+  media: 'Формат запроса не поддерживается.',
+  notConfigured: 'Отправка заявок пока не настроена. Пожалуйста, позвоните в мастерскую.',
+  delivery: 'Не удалось отправить заявку. Позвоните в мастерскую или повторите попытку позже.',
+  internal: 'Внутренняя ошибка. Позвоните в мастерскую.',
+  rate: 'Слишком много заявок. Попробуйте позже или позвоните в мастерскую.',
+};
+
+const MAX_BODY_BYTES = 32768;
+
+// Внутренняя ошибка запроса с фиксированным ответом (400/403/413/415).
+class RequestError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.name = 'RequestError';
+    this.status = status;
+  }
+}
+
+function sendJson(res, status, body, extra = {}) {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
     'Content-Length': Buffer.byteLength(payload),
+    ...extra,
   });
   res.end(payload);
 }
 
-// now/rateLimiter/maxClient — seam'ы для тестов и следующих задач (B3/B7).
+function sendPlain(res, status) {
+  const text =
+    status === 404 ? '404 Not found' : status === 405 ? '405 Method not allowed' : '400 Bad request';
+  res.writeHead(status, {
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Content-Length': Buffer.byteLength(text),
+  });
+  res.end(text);
+}
+
+// Rate limit по IP (B7): скользящее окно, по умолчанию 20 заявок / 10 минут.
+export function createRateLimiter({ max, windowMs, now = Date.now }) {
+  const hits = new Map();
+  let lastSweep = 0;
+  return {
+    check(key) {
+      const t = now();
+      // Периодическая уборка, чтобы карта не росла от одноразовых IP.
+      if (t - lastSweep >= windowMs) {
+        lastSweep = t;
+        for (const [k, times] of hits) {
+          const fresh = times.filter((x) => t - x < windowMs);
+          if (fresh.length === 0) hits.delete(k);
+          else hits.set(k, fresh);
+        }
+      }
+      const times = (hits.get(key) ?? []).filter((x) => t - x < windowMs);
+      if (times.length >= max) {
+        hits.set(key, times);
+        return { allow: false, retryAfter: Math.max(1, Math.ceil((times[0] + windowMs - t) / 1000)) };
+      }
+      times.push(t);
+      hits.set(key, times);
+      return { allow: true, retryAfter: 0 };
+    },
+  };
+}
+
+function clientIp(req, trustProxy) {
+  if (trustProxy) {
+    const forwarded = req.headers['x-forwarded-for'];
+    if (typeof forwarded === 'string' && forwarded.trim() !== '') {
+      return forwarded.split(',')[0].trim();
+    }
+  }
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+const DENY_PREFIXES = ['/docs', '/tools', '/server', '/node_modules', '/deploy', '/.git'];
+const DENY_EXACT = new Set([
+  '/.env',
+  '/.gitignore',
+  '/.htaccess',
+  '/package.json',
+  '/package-lock.json',
+  '/opencode.json',
+  '/opencode.jsonc',
+  '/README.md',
+  '/send.php',
+  '/mail-settings.php',
+  '/ИНСТРУКЦИЯ_REG_RU.txt',
+]);
+const DENY_EXT = /\.(log|bak|orig|save|swp|sql|ini|conf|sh|service|env|pem|key|crt|yml|yaml)$/i;
+
+function isDenied(path) {
+  if (DENY_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return true;
+  if (DENY_EXACT.has(path) || /^\/\.env\./.test(path)) return true;
+  if (DENY_EXT.test(path)) return true;
+  // Dot-сегменты запрещены, кроме /.well-known/.
+  if (!path.startsWith('/.well-known/') && path.split('/').some((segment) => segment.startsWith('.'))) {
+    return true;
+  }
+  return false;
+}
+
+function setStaticHeaders(res, pathname) {
+  let cache;
+  if (/\.(css|js)$/i.test(pathname)) cache = 'public, max-age=31536000, immutable';
+  else if (/\.(avif|webp|png|jpe?g|gif|svg|ico|woff2?)$/i.test(pathname)) cache = 'public, max-age=2592000';
+  else cache = 'no-cache';
+  res.setHeader('Cache-Control', cache);
+}
+
+async function readBody(req) {
+  const length = Number(req.headers['content-length']);
+  if (Number.isFinite(length) && length > MAX_BODY_BYTES) {
+    throw new RequestError(413, MSG.large);
+  }
+  const media = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (media !== 'application/json' && media !== 'application/x-www-form-urlencoded') {
+    throw new RequestError(415, MSG.media);
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw new RequestError(413, MSG.large);
+    chunks.push(chunk);
+  }
+  let text;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+  } catch {
+    throw new RequestError(400, MSG.bad);
+  }
+  if (media === 'application/json') {
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new RequestError(400, MSG.bad);
+    }
+    if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+      throw new RequestError(400, MSG.bad);
+    }
+    return data;
+  }
+  // form-urlencoded: повторные ключи — последнее значение.
+  const params = new URLSearchParams(text);
+  const data = {};
+  for (const key of params.keys()) data[key] = params.getAll(key).at(-1);
+  return data;
+}
+
 export function createHandler({ config, maxClient, logger = console, now = Date.now, rateLimiter } = {}) {
-  const serveStatic = sirv(config.publicDir);
+  const state = { activeRequests: 0, draining: false };
+  const limiter =
+    rateLimiter ??
+    createRateLimiter({ max: config.rateLimitMax, windowMs: config.rateLimitWindowMs, now });
+  const siteHost = config.siteOrigin ? new URL(config.siteOrigin).host : '';
+
+  const serve = sirv(config.publicDir, {
+    dev: config.nodeEnv !== 'production',
+    etag: true,
+    // Dot-файлы закрыты deny-list'ом выше; /.well-known/ разрешён контрактом.
+    dotfiles: true,
+    setHeaders: setStaticHeaders,
+    onNoMatch: (req, res) => {
+      res.statusCode = 404;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.end('404 Not found');
+    },
+  });
 
   if (!config.maxConfigured) {
-    // Без токена/чата сервер стартует, но заявки не принимаются (B2.2).
     logger.warn('MAX не настроен (MAX_BOT_TOKEN/MAX_CHAT_ID): POST /api/feedback отвечает 503.');
   }
 
-  return function handler(req, res) {
+  function checkOrigin(req) {
+    const origin = req.headers.origin;
+    if (origin === undefined || origin === '') return; // нет Origin — разрешить
+    let url;
     try {
-      const path = new URL(req.url, 'http://localhost').pathname;
+      url = new URL(origin);
+    } catch {
+      throw new RequestError(403, MSG.origin);
+    }
+    if (origin === 'null' || url.origin === 'null') throw new RequestError(403, MSG.origin);
+    if (config.nodeEnv === 'production') {
+      if (url.origin !== config.siteOrigin) throw new RequestError(403, MSG.origin);
+    } else if (url.host !== req.headers.host && url.origin !== config.siteOrigin && url.host !== siteHost) {
+      throw new RequestError(403, MSG.origin);
+    }
+  }
 
-      if (path === '/api/health') {
-        if (req.method !== 'GET' && req.method !== 'HEAD') {
-          return sendJson(res, 405, { success: false, message: 'Используйте форму на сайте.' });
-        }
-        return sendJson(res, 200, { status: 'ok' });
+  async function handleFeedback(req, res) {
+    // В activeRequests считается только /api/feedback: health-poll и статика
+    // не должны мешать drain.
+    state.activeRequests += 1;
+    try {
+      if (state.draining) return sendJson(res, 503, { success: false, message: MSG.delivery });
+      checkOrigin(req);
+      const limit = limiter.check(clientIp(req, config.trustProxy));
+      if (!limit.allow) {
+        return sendJson(res, 429, { success: false, message: MSG.rate }, { 'Retry-After': String(limit.retryAfter) });
       }
+      const data = await readBody(req);
+      const payload = validatePayload(data, { now: new Date(now()) });
+      if (payload.honeypot) return sendJson(res, 200, { success: true, message: MSG.ok });
+      const { text, truncated } = renderMaxMessage(payload, { now: new Date(now()) });
+      if (truncated) logger.warn('max.message_truncated');
+      if (!maxClient || typeof maxClient.send !== 'function') throw new MaxNotConfiguredError();
+      await maxClient.send(text);
+      return sendJson(res, 200, { success: true, message: MSG.ok });
+    } catch (err) {
+      if (err instanceof RequestError) {
+        return sendJson(res, err.status, { success: false, message: err.message });
+      }
+      if (err instanceof ValidationError) {
+        return sendJson(res, 422, { success: false, message: err.message, field: err.field });
+      }
+      if (err instanceof MaxNotConfiguredError) {
+        return sendJson(res, 503, { success: false, message: MSG.notConfigured });
+      }
+      if (err instanceof MaxDeliveryError) {
+        logger.warn(`feedback code=${err.code}`);
+        return sendJson(res, 503, { success: false, message: MSG.delivery });
+      }
+      throw err;
+    } finally {
+      state.activeRequests -= 1;
+    }
+  }
+
+  async function handler(req, res) {
+    try {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+      // Канонический путь: decode один раз; остаточный % недопустим, поэтому
+      // повторный decode в sirv ничего не меняет. req.url не переписывается.
+      if (req.url.startsWith('//')) return sendPlain(res, 404);
+      let path;
+      try {
+        path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+      } catch {
+        return sendPlain(res, 400);
+      }
+      path = path.replace(/\/{2,}/g, '/');
+      if (/[%\\\0]|\.\./.test(path)) return sendPlain(res, 404);
+      if (isDenied(path)) return sendPlain(res, 404);
 
       if (path === '/api/feedback') {
         if (req.method !== 'POST') {
-          return sendJson(res, 405, { success: false, message: 'Используйте форму на сайте.' });
+          return sendJson(res, 405, { success: false, message: MSG.method }, { Allow: 'POST' });
         }
-        if (!config.maxConfigured) {
-          return sendJson(res, 503, {
-            success: false,
-            message: 'Отправка заявок пока не настроена. Пожалуйста, позвоните в мастерскую.',
-          });
-        }
-        // TODO(B3–B6): rate limit, Origin, парсинг тела, validatePayload,
-        // renderMaxMessage, maxClient.send. До реализации — честный 500, не успех.
-        throw new Error('Конвейер заявки ещё не реализован (B3–B6).');
+        return await handleFeedback(req, res);
       }
 
-      if (path.startsWith('/api/')) {
-        return sendJson(res, 404, { success: false, message: 'Не найдено.' });
+      if (path === '/api/health') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          return sendJson(res, 405, { success: false, message: MSG.method }, { Allow: 'GET, HEAD' });
+        }
+        return sendJson(res, 200, {
+          status: 'ok',
+          maxConfigured: config.maxConfigured,
+          queueDepth: typeof maxClient?.queueDepth === 'function' ? maxClient.queueDepth() : 0,
+          activeRequests: state.activeRequests,
+          draining: state.draining,
+        });
       }
 
-      return serveStatic(req, res);
+      if (path === '/api' || path.startsWith('/api/')) {
+        return sendJson(res, 404, { success: false, message: MSG.notFound });
+      }
+
+      // Статика: только GET/HEAD, остальные — 405 до sirv.
+      if (req.method !== 'GET' && req.method !== 'HEAD') return sendPlain(res, 405);
+      await new Promise((resolve, reject) => {
+        res.once('finish', resolve);
+        res.once('close', resolve);
+        try {
+          serve(req, res);
+        } catch (err) {
+          reject(err);
+        }
+      });
+      if (!res.writableEnded && !res.destroyed) sendPlain(res, 404);
     } catch (err) {
-      logger.error(err);
-      return sendJson(res, 500, { success: false, message: 'Внутренняя ошибка. Позвоните в мастерскую.' });
+      logger.error(`handler error: ${err?.name || 'unknown'}`);
+      if (!res.headersSent) {
+        sendJson(res, 500, { success: false, message: MSG.internal });
+      } else if (!res.writableEnded) {
+        res.end();
+      }
     }
+  }
+
+  Object.defineProperties(handler, {
+    activeRequests: { get: () => state.activeRequests },
+    draining: { get: () => state.draining },
+  });
+  // Blue-green (B9): старый цвет перестаёт принимать заявки, статика живёт.
+  handler.drain = (value = true) => {
+    state.draining = Boolean(value);
   };
+
+  return handler;
 }

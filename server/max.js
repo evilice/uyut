@@ -1,13 +1,146 @@
-// Клиент MAX Bot API (каркас B1; реализация — B6).
-// API base фиксирован и в env не выносится; для тестов клиент принимает fetchImpl.
+// Клиент MAX Bot API (B6): очередь 2 msg/s, дедлайн ожидания, без retry.
+// Токен — только в заголовке Authorization; в логи — лишь status/code,
+// без текста события, токена, chat id и контактов.
 export const MAX_API_BASE = 'https://platform-api2.max.ru';
+const MAX_TEXT_LENGTH = 4000;
 
-export function createMaxClient(config, { fetchImpl = fetch, sleep, timeoutMs, logger = console } = {}) {
-  // TODO(B6): очередь не чаще 2 msg/s (maxMinIntervalMs, maxQueueLimit,
-  // maxQueueWaitMs), запросы с таймаутом maxRequestTimeoutMs, queueDepth, drain.
+export class MaxNotConfiguredError extends Error {
+  constructor() {
+    super('MAX not configured');
+    this.name = 'MaxNotConfiguredError';
+  }
+}
+
+export class MaxDeliveryError extends Error {
+  constructor(code) {
+    super(`MAX delivery failed: ${code}`);
+    this.name = 'MaxDeliveryError';
+    this.code = code;
+  }
+}
+
+export function createMaxClient(
+  config,
+  {
+    fetchImpl = fetch,
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    timeoutMs = config.maxRequestTimeoutMs,
+    logger = console,
+  } = {},
+) {
+  const pending = [];
+  let running = false;
+  let closed = false;
+  let lastRequestStart = 0;
+
+  async function deliver(item) {
+    // Дедлайн ожидания в очереди: просроченное событие не отправляется.
+    if (Date.now() - item.enqueuedAt > config.maxQueueWaitMs) {
+      throw new MaxDeliveryError('queue_timeout');
+    }
+    // Не чаще двух сообщений в секунду в один чат (запас 600 мс).
+    const wait = lastRequestStart + config.maxMinIntervalMs - Date.now();
+    if (wait > 0) await sleep(wait);
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    lastRequestStart = Date.now();
+    let response;
+    let body;
+    try {
+      response = await fetchImpl(
+        `${MAX_API_BASE}/messages?chat_id=${encodeURIComponent(config.maxChatId)}&disable_link_preview=true`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: config.maxToken,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ text: item.text }),
+          signal: controller.signal,
+        },
+      );
+      // Тело читается всегда, чтобы не течь сокетами.
+      body = await response.text();
+    } catch (err) {
+      const code = controller.signal.aborted ? 'timeout' : 'network';
+      logger.warn(`max.send code=${code}`);
+      throw new MaxDeliveryError('delivery');
+    } finally {
+      clearTimeout(timer);
+    }
+
+    let parsed = null;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      // не JSON — ориентируемся только на HTTP-код
+    }
+    const apiCode = parsed && parsed.code !== undefined ? String(parsed.code).replace(/[^\w.-]/g, '') : '';
+
+    if (response.status === 200) {
+      // MAX может вернуть 200 с success:false — это не успех.
+      if (parsed && parsed.success === false) {
+        logger.warn(`max.send status=200 code=${apiCode || 'success_false'}`);
+        throw new MaxDeliveryError(apiCode || 'delivery');
+      }
+      return;
+    }
+    logger.warn(`max.send status=${response.status} code=${apiCode || '-'}`);
+    if (response.status === 401) throw new MaxNotConfiguredError();
+    if (response.status === 400) throw new MaxDeliveryError('payload');
+    if (response.status === 403 || response.status === 404) throw new MaxDeliveryError('access');
+    // 429/5xx — временная ошибка; автоматического retry нет: повтор может
+    // создать дубль. Пользователь получит 503 и сможет повторить сам.
+    if (response.status === 429 || response.status >= 500) throw new MaxDeliveryError('delivery');
+    throw new MaxDeliveryError('access');
+  }
+
+  async function run() {
+    running = true;
+    try {
+      while (pending.length > 0) {
+        const item = pending.shift();
+        try {
+          await deliver(item);
+          item.resolve();
+        } catch (err) {
+          item.reject(err);
+        }
+      }
+    } finally {
+      running = false;
+    }
+  }
+
   return {
-    async send() {
-      throw new Error('MAX-клиент ещё не реализован (B6).');
+    send(text) {
+      if (!config.maxConfigured) return Promise.reject(new MaxNotConfiguredError());
+      if (typeof text !== 'string' || text.length > MAX_TEXT_LENGTH) {
+        return Promise.reject(new MaxDeliveryError('too_long'));
+      }
+      if (closed) return Promise.reject(new MaxDeliveryError('shutdown'));
+      if (pending.length >= config.maxQueueLimit) {
+        return Promise.reject(new MaxDeliveryError('queue_full'));
+      }
+      return new Promise((resolve, reject) => {
+        pending.push({ text, enqueuedAt: Date.now(), resolve, reject });
+        if (!running) void run();
+      });
+    },
+
+    // Длина очереди + активная отправка; для /api/health и drain в release.sh.
+    queueDepth() {
+      return pending.length + (running ? 1 : 0);
+    },
+
+    // Отклонить ожидающие события; уже начатый fetch не отменять — дать
+    // завершиться или упасть по таймауту.
+    close() {
+      closed = true;
+      while (pending.length > 0) {
+        pending.shift().reject(new MaxDeliveryError('shutdown'));
+      }
     },
   };
 }

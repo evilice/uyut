@@ -1,5 +1,5 @@
-// Bootstrap сервера (B1): конфиг → MAX-клиент → handler → HTTP.
-// Graceful shutdown и blue/green-drain будут расширены в B9.
+// Bootstrap сервера (B1/B3): конфиг → MAX-клиент → handler → HTTP.
+// SIGUSR2 — drain для blue-green (B9); SIGTERM/SIGINT — graceful shutdown.
 import http from 'node:http';
 import { loadConfig } from './config.js';
 import { createMaxClient } from './max.js';
@@ -14,19 +14,34 @@ try {
 }
 
 const maxClient = createMaxClient(config);
-const server = http.createServer(createHandler({ config, maxClient }));
+const handler = createHandler({ config, maxClient });
+const server = http.createServer(handler);
 
 server.listen(config.port, config.host, () => {
-  console.log(`Сервер запущен: http://${config.host}:${config.port} (${config.nodeEnv}).`);
+  console.log(`UYUT listening on http://${config.host}:${config.port}, MAX configured: ${config.maxConfigured ? 'yes' : 'no'}`);
+});
+
+// Blue-green: новые заявки получают 503, статика продолжает работать,
+// очередь MAX отклоняется. Переключение upstream — после drain (B9).
+process.on('SIGUSR2', () => {
+  console.log('SIGUSR2: drain — новые заявки отклоняются, статика работает.');
+  handler.drain(true);
+  maxClient.close();
 });
 
 function shutdown(signal) {
   console.log(`${signal}: останавливаю сервер.`);
+  handler.drain(true);
   server.close(() => process.exit(0));
   server.closeIdleConnections();
-  // Зависшие соединения не держим дольше 10 с.
-  setTimeout(() => process.exit(1), 10000).unref();
+  // Очередь отклоняется; активный fetch не отменяем — даём завершиться/таймауту.
+  maxClient.close();
+  setTimeout(() => process.exit(1), config.maxRequestTimeoutMs + 5000).unref();
 }
 
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
+
+process.on('unhandledRejection', (err) => {
+  console.error(`unhandledRejection: ${err?.name || 'unknown'}`);
+});
