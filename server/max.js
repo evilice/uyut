@@ -56,7 +56,8 @@ export function createMaxClient(
             Authorization: config.maxToken,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ text: item.text }),
+          // Текст события — html (B5): жирный заголовок, значения экранированы.
+          body: JSON.stringify({ text: item.text, format: 'html' }),
           signal: controller.signal,
         },
       );

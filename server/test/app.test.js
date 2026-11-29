@@ -239,8 +239,8 @@ test('валидная заявка → 200, текст события ушёл 
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { success: true, message: 'Заявка передана оператору.' });
   assert.equal(sent.length, 1);
-  assert.ok(sent[0].startsWith('Событие: feedback.created'));
-  assert.ok(sent[0].includes('Мастер-класс: Гончарный круг'));
+  assert.ok(sent[0].startsWith('<b>🎨 Запись на мастер-класс/курс: Гончарный круг</b>'));
+  assert.ok(sent[0].includes('Имя: Анна'));
 });
 
 test('honeypot → 200 без отправки', async () => {
@@ -522,7 +522,7 @@ test('валидные event и certificate → 200, ровно один выз�
   };
   assert.equal((await post(main.base, JSON.stringify(event))).status, 200);
   assert.equal(sent.length, 1);
-  assert.ok(sent[0].includes('Формат мероприятия: Корпоратив'));
+  assert.ok(sent[0].startsWith('<b>🎉 Заявка на мероприятие: Корпоратив</b>'));
   assert.equal(sent[0].includes('Мастер-класс'), false);
   const cert = {
     formType: 'certificate', name: 'Анна', contact: 'Телефон', phone: '89085403888',
@@ -530,7 +530,7 @@ test('валидные event и certificate → 200, ровно один выз�
   };
   assert.equal((await post(main.base, JSON.stringify(cert))).status, 200);
   assert.equal(sent.length, 2);
-  assert.ok(sent[1].includes('Сумма сертификата: 5000'));
+  assert.ok(sent[1].startsWith('<b>🎁 Заявка на подарочный сертификат: 5000 ₽</b>'));
   assert.equal(sent[1].includes('Формат мероприятия'), false);
 });
 

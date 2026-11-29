@@ -1,5 +1,6 @@
 // Текст события feedback.created для канала MAX (B5).
-// Только plain text без format: markdown/html; значения — одной строкой.
+// Отправляется с format: html (max.js): заголовок жирный, пользовательские
+// значения экранируются (& < >) и печатаются одной строкой.
 // Логирование truncation делает app.js, не render.
 import { nowInSaratov, formatDateRu } from './time.js';
 
@@ -9,50 +10,58 @@ const TYPE_LABELS = {
   certificate: 'Заявка на подарочный сертификат',
 };
 
+const TYPE_ICONS = {
+  booking: '🎨',
+  event: '🎉',
+  certificate: '🎁',
+};
+
 const MAX_TEXT_LENGTH = 4000;
 
-// Каждое значение — одной строкой.
-function oneLine(value) {
-  return String(value ?? '').replace(/\r?\n/g, ' ');
+// Одна строка + экранирование html-спецсимволов пользовательского текста.
+function esc(value) {
+  return String(value ?? '')
+    .replace(/\r?\n/g, ' ')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
 
 export function renderMaxMessage(data, { now = new Date() } = {}) {
-  const { ymd, hm } = nowInSaratov(now);
-  const [y, m, d] = ymd.split('-');
+  const { ymd } = nowInSaratov(now);
+  const currentYear = ymd.split('-')[0];
   const type = data.formType;
 
+  // Заголовок: тип заявки + тема (мастер-класс / формат / сумма).
+  let subject = '';
+  if (type === 'booking') {
+    // Пусто — нужна помощь с выбором.
+    subject = data.workshop ? esc(data.workshop) : 'нужна помощь с выбором';
+  } else if (type === 'event') {
+    subject = esc(data.format);
+  } else if (type === 'certificate' && data.sum) {
+    subject = `${esc(data.sum)} ₽`;
+  }
+
   const lines = [
-    'Событие: feedback.created',
-    `Новая заявка · ${TYPE_LABELS[type]}`,
-    `Дата заявки: ${d}.${m}.${y} ${hm} (Europe/Saratov)`,
-    '',
-    `Имя: ${oneLine(data.name)}`,
-    `Способ связи: ${oneLine(data.contact)}`,
+    `<b>${TYPE_ICONS[type]} ${TYPE_LABELS[type]}${subject ? `: ${subject}` : ''}</b>`,
   ];
 
-  // Печатается только выбранный канал связи.
-  if (data.contact === 'E-mail') {
-    lines.push(`E-mail: ${oneLine(data.email)}`);
-  } else {
-    lines.push(`Телефон: ${oneLine(data.phone)}`);
-  }
-
   if (type === 'booking') {
-    // Мастер-класс печатается всегда; пусто — нужна помощь с выбором.
-    lines.push(`Мастер-класс: ${data.workshop ? oneLine(data.workshop) : 'не выбран — нужна помощь'}`);
-    if (data.people) lines.push(`Количество участников: ${oneLine(data.people)}`);
-    if (data.date) lines.push(`Желаемые дата и время: ${formatDateRu(data.date)}`);
+    if (data.people) lines.push(`Количество участников: ${esc(data.people)}`);
+    if (data.date) lines.push(`Желаемые дата и время: ${formatDateRu(data.date, currentYear)}`);
   } else if (type === 'event') {
-    lines.push(`Формат мероприятия: ${oneLine(data.format)}`);
-    if (data.guests) lines.push(`Количество гостей: ${oneLine(data.guests)}`);
-    if (data.eventDate) lines.push(`Желаемая дата: ${formatDateRu(data.eventDate)}`);
-    if (data.place) lines.push(`Место проведения: ${oneLine(data.place)}`);
-  } else if (type === 'certificate') {
-    if (data.sum) lines.push(`Сумма сертификата: ${oneLine(data.sum)}`);
+    if (data.guests) lines.push(`Количество гостей: ${esc(data.guests)}`);
+    if (data.eventDate) lines.push(`Желаемая дата: ${formatDateRu(data.eventDate, currentYear)}`);
+    if (data.place) lines.push(`Место проведения: ${esc(data.place)}`);
   }
 
-  if (data.comment) lines.push(`Комментарий: ${oneLine(data.comment)}`);
-  lines.push('', 'Согласие на обработку персональных данных: получено.');
+  lines.push(`Имя: ${esc(data.name)}`);
+  // Способ связи — метка строки контакта; печатается только выбранный канал.
+  const contactValue = data.contact === 'E-mail' ? data.email : data.phone;
+  lines.push(`${esc(data.contact)}: ${esc(contactValue)}`);
+
+  if (data.comment) lines.push(`Комментарий: ${esc(data.comment)}`);
 
   let text = lines.join('\n');
   let truncated = false;

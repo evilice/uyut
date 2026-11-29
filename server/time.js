@@ -18,9 +18,15 @@ export function nowInSaratov(now = new Date()) {
   };
 }
 
-// 'YYYY-MM-DD' → 'DD.MM.YYYY'; 'YYYY-MM-DDTHH:mm' → 'DD.MM.YYYY HH:mm'.
-export function formatDateRu(value) {
+// 'YYYY-MM-DD' → 'DD.MM (дд)'; 'YYYY-MM-DDTHH:mm' → 'DD.MM (дд) HH:mm'.
+// Год добавляется ('DD.MM.YYYY (дд)'), только если отличается от currentYear.
+const WEEKDAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+
+export function formatDateRu(value, currentYear) {
   const [date, time] = String(value).split('T');
   const [y, m, d] = date.split('-');
-  return time ? `${d}.${m}.${y} ${time}` : `${d}.${m}.${y}`;
+  const weekday = WEEKDAYS[new Date(Date.UTC(+y, +m - 1, +d)).getUTCDay()];
+  const year = +y === +currentYear ? '' : `.${y}`;
+  const base = `${d}.${m}${year} (${weekday})`;
+  return time ? `${base} ${time}` : base;
 }

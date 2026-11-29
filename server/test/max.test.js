@@ -41,7 +41,7 @@ test('запрос: URL, метод, заголовки, тело; токен н
   assert.equal(init.method, 'POST');
   assert.equal(init.headers.Authorization, 'secret-token');
   assert.equal(init.headers['Content-Type'], 'application/json');
-  assert.deepEqual(JSON.parse(init.body), { text: 'Проверка связи УЮТ' });
+  assert.deepEqual(JSON.parse(init.body), { text: 'Проверка связи УЮТ', format: 'html' });
   assert.ok(init.signal instanceof AbortSignal);
 });
 

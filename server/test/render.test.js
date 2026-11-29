@@ -1,10 +1,11 @@
-// Проверки текста события B5: три режима, канал связи, пустой workshop,
-// переносы, дата Saratov, длина ≤4000, отсутствие чужих полей.
+// Проверки текста события B5: три режима, жирный заголовок с темой,
+// канал связи как метка контакта, пустой workshop, переносы и html-экранирование,
+// день недели и год в дате, длина ≤4000, отсутствие чужих полей.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderMaxMessage } from '../render.js';
 
-// 12:00Z = 16:00 в Europe/Saratov.
+// 12:00Z = 16:00 в Europe/Saratov; текущий год для дат — 2026.
 const NOW = new Date('2026-11-29T12:00:00Z');
 const render = (data) => renderMaxMessage(data, { now: NOW });
 
@@ -21,33 +22,41 @@ const booking = {
   personalDataConsent: 'Да',
 };
 
-test('booking: все строки, дата Saratov, без чужих режимов', () => {
+test('booking: точный текст, порядок строк, без служебных строк', () => {
   const { text, truncated } = render(booking);
   assert.equal(truncated, false);
-  assert.ok(text.startsWith('Событие: feedback.created\nНовая заявка · Запись на мастер-класс/курс\n'));
-  assert.ok(text.includes('Дата заявки: 29.11.2026 16:00 (Europe/Saratov)'));
-  assert.ok(text.includes('Имя: Анна'));
-  assert.ok(text.includes('Способ связи: Телефон'));
-  assert.ok(text.includes('Телефон: +7 (908) 540-38-88'));
-  assert.ok(text.includes('Мастер-класс: Гончарный круг'));
-  assert.ok(text.includes('Количество участников: 2'));
-  assert.ok(text.includes('Желаемые дата и время: 05.12.2026 12:00'));
-  assert.ok(text.includes('Комментарий: Хотим впервые'));
-  assert.ok(text.endsWith('Согласие на обработку персональных данных: получено.'));
+  // 05.12.2026 — суббота; год совпадает с текущим → не печатается.
+  assert.equal(text, [
+    '<b>🎨 Запись на мастер-класс/курс: Гончарный круг</b>',
+    'Количество участников: 2',
+    'Желаемые дата и время: 05.12 (сб) 12:00',
+    'Имя: Анна',
+    'Телефон: +7 (908) 540-38-88',
+    'Комментарий: Хотим впервые',
+  ].join('\n'));
+  for (const absent of ['Событие:', 'Новая заявка', 'Дата заявки', 'Способ связи', 'Согласие', 'Мастер-класс:']) {
+    assert.equal(text.includes(absent), false, absent);
+  }
   for (const foreign of ['Формат мероприятия', 'Количество гостей', 'Желаемая дата:', 'Место проведения', 'Сумма сертификата', 'E-mail:']) {
     assert.equal(text.includes(foreign), false);
   }
 });
 
-test('booking: пустой workshop → «не выбран — нужна помощь», пустые строки не печатаются', () => {
+test('booking: пустой workshop → «нужна помощь с выбором» в заголовке, пустые строки не печатаются', () => {
   const { text } = render({ ...booking, workshop: '', people: '', date: '', comment: '' });
-  assert.ok(text.includes('Мастер-класс: не выбран — нужна помощь'));
+  assert.ok(text.startsWith('<b>🎨 Запись на мастер-класс/курс: нужна помощь с выбором</b>\n'));
   for (const absent of ['Количество участников', 'Желаемые дата и время', 'Комментарий']) {
     assert.equal(text.includes(absent), false);
   }
 });
 
-test('event: свои строки, без booking/certificate', () => {
+test('booking: дата следующего года — с годом и днём недели', () => {
+  const { text } = render({ ...booking, date: '2027-12-05T12:00' });
+  // 05.12.2027 — воскресенье.
+  assert.ok(text.includes('Желаемые дата и время: 05.12.2027 (вс) 12:00'));
+});
+
+test('event: формат в заголовке, свои строки, без booking/certificate', () => {
   const { text } = render({
     formType: 'event',
     name: 'Пётр',
@@ -61,17 +70,20 @@ test('event: свои строки, без booking/certificate', () => {
     comment: '',
     personalDataConsent: 'Да',
   });
-  assert.ok(text.includes('Новая заявка · Заявка на мероприятие'));
-  assert.ok(text.includes('Формат мероприятия: Детский день рождения'));
-  assert.ok(text.includes('Количество гостей: 10'));
-  assert.ok(text.includes('Желаемая дата: 05.12.2026'));
-  assert.ok(text.includes('Место проведения: Кафе «Уют»'));
+  assert.equal(text, [
+    '<b>🎉 Заявка на мероприятие: Детский день рождения</b>',
+    'Количество гостей: 10',
+    'Желаемая дата: 05.12 (сб)',
+    'Место проведения: Кафе «Уют»',
+    'Имя: Пётр',
+    'Telegram: +7 (908) 540-38-88',
+  ].join('\n'));
   for (const foreign of ['Мастер-класс', 'Количество участников', 'Желаемые дата и время', 'Сумма сертификата']) {
     assert.equal(text.includes(foreign), false);
   }
 });
 
-test('certificate: сумма, без чужих строк', () => {
+test('certificate: сумма в заголовке, без чужих строк', () => {
   const { text } = render({
     formType: 'certificate',
     name: 'Анна',
@@ -82,14 +94,17 @@ test('certificate: сумма, без чужих строк', () => {
     comment: '',
     personalDataConsent: 'Да',
   });
-  assert.ok(text.includes('Новая заявка · Заявка на подарочный сертификат'));
-  assert.ok(text.includes('Сумма сертификата: 5000'));
-  for (const foreign of ['Мастер-класс', 'Формат мероприятия', 'Количество']) {
+  assert.equal(text, [
+    '<b>🎁 Заявка на подарочный сертификат: 5000 ₽</b>',
+    'Имя: Анна',
+    'Телефон: +7 (908) 540-38-88',
+  ].join('\n'));
+  for (const foreign of ['Мастер-класс', 'Формат мероприятия', 'Количество', 'Сумма сертификата']) {
     assert.equal(text.includes(foreign), false);
   }
 });
 
-test('печатается только выбранный канал связи', () => {
+test('печатается только выбранный канал связи — как метка контакта', () => {
   const byEmail = render({ ...booking, contact: 'E-mail', phone: '', email: 'anna@example.org' });
   assert.ok(byEmail.text.includes('E-mail: anna@example.org'));
   assert.equal(byEmail.text.includes('Телефон:'), false);
@@ -98,10 +113,16 @@ test('печатается только выбранный канал связи
   assert.equal(byPhone.text.includes('E-mail:'), false);
 });
 
-test('значения одной строкой, markdown-символы не экранируются', () => {
-  const { text } = render({ ...booking, comment: 'строка1\nстрока2', name: '*Анна*' });
-  assert.ok(text.includes('Комментарий: строка1 строка2'));
+test('значения одной строкой; html-спецсимволы экранируются, markdown-символы — нет', () => {
+  const { text } = render({
+    ...booking,
+    comment: 'строка1\nстрока2 <script>&',
+    name: '*Анна*',
+    workshop: '<b>&торт',
+  });
+  assert.ok(text.includes('Комментарий: строка1 строка2 &lt;script&gt;&amp;'));
   assert.ok(text.includes('Имя: *Анна*'));
+  assert.ok(text.startsWith('<b>🎨 Запись на мастер-класс/курс: &lt;b&gt;&amp;торт</b>'));
   const lines = text.split('\n');
   assert.ok(lines.every((line) => !line.includes('\r')));
 });
