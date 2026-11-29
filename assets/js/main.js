@@ -124,6 +124,38 @@ document.addEventListener('click',e=>{
  if(e.target.matches('.detail'))openDetail(+e.target.dataset.i);
  if(e.target.matches('[data-detail-close]'))closeDetail();
 });
+// Фильтр каталога. Панель скрыта CSS до filters-ready, поэтому при любой
+// ошибке остаётся серверное состояние: все карточки видимы, панель скрыта.
+try{
+ const workFilters=document.getElementById('workFilters');
+ const workCards=[...document.querySelectorAll('#cards .work-card')];
+ const workEmpty=document.getElementById('workEmpty');
+ if(!workFilters||!workEmpty)throw new Error('нет разметки фильтра');
+ const workButtons=[...workFilters.querySelectorAll('.work-filter')];
+ const workKeys=new Set(workButtons.map(b=>b.dataset.filter));
+ const applyWorkFilter=key=>{
+  const active=workKeys.has(key)?key:'all';
+  workButtons.forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter===active?'true':'false'));
+  let visible=0;
+  workCards.forEach(card=>{
+   const show=active==='all'||(card.dataset.tags||'').split(/\s+/).includes(active);
+   card.hidden=!show;
+   if(show)visible++;
+  });
+  workEmpty.hidden=visible>0;
+ };
+ workFilters.addEventListener('click',e=>{
+  const button=e.target.closest?.('.work-filter');
+  if(button&&workFilters.contains(button))applyWorkFilter(button.dataset.filter);
+ });
+ applyWorkFilter(workFilters.dataset.defaultFilter);
+ document.documentElement.classList.add('filters-ready');
+}catch(err){
+ document.documentElement.classList.remove('filters-ready');
+ document.querySelectorAll('#cards .work-card[hidden]').forEach(card=>{card.hidden=false});
+ document.querySelectorAll('.work-filter').forEach(b=>b.setAttribute('aria-pressed','false'));
+ console.error('filter init failed',err);
+}
 // Отправка заявок. Успех показывается только после ответа сервиса.
 form.addEventListener('submit', async e=>{
  e.preventDefault();
