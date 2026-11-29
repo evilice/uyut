@@ -117,7 +117,9 @@ IMAGE_TAG=<sha> docker compose up -d --no-deps app   # откат: предыд�
 Локальная проверка формы без TLS: `NODE_ENV=development docker compose up -d app`
 (в production-режиме http-страница получит `403` при отправке). Внимание:
 валидная заявка уходит в канал из `.env` — для локальных тестов использовать
-staging-бот/канал. Staging, cutover и мониторинг — в `docs/forms-plan-tasks/B9.md`.
+staging-бот/канал. Локальный Docker-smoke пройден (2026-11-29); staging,
+production-cutover (TLS `:443`, переключение с Apache, удаление PHP) и
+мониторинг остаются — нужен VPS. Подробности — в `docs/forms-plan-tasks/B9.md`.
 
 ## Проверки
 
@@ -142,8 +144,9 @@ node tools/tests/test-mobile-menu.mjs
 - **Заявки и MAX.** Legacy PHP-шлюз перенесён в `server/legacy/` и закрыт
   `.htaccess`, с веба он недоступен, поэтому до миграции заявки не принимаются.
   Целевая схема — Node.js + MAX Bot API, канал руководителя; см.
-  `docs/forms-plan.md` (B1–B9). До cutover нужны токен бота, `MAX_CHAT_ID`,
-  приватный канал и сертификат Минцифры. Формулировки
+  `docs/forms-plan.md` (B1–B9). Токен бота, `MAX_CHAT_ID`, приватный канал и
+  CA Минцифры проверены локально (`max:check`, 2026-11-29); для cutover
+  остались VPS, staging и TLS. Формулировки
   `privacy.html`/`consent.html` подтверждены владельцем (F11, 2026-11-29).
   SMTP/SPF/DKIM/DMARC больше не используются.
 - **JSON-LD.** `openingHours`, `geo` и `aggregateRating` не размечены: их значений
