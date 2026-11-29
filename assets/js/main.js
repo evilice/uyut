@@ -78,6 +78,22 @@ function openForm(type, workshop = '') {
   form.elements.phone.setCustomValidity('');
   updateDateMins();
 }
+function showFormError(message, field) {
+  formError.textContent = message;
+  formError.hidden = false;
+  const el = field ? form.elements.namedItem(field) : null;
+  const usable = el && typeof el.focus === 'function' && el.type !== 'hidden' &&
+    !el.disabled && !el.closest('fieldset[disabled]');
+  if (usable) {
+    el.setAttribute('aria-invalid', 'true');
+    el.setAttribute('aria-describedby', 'formError');
+    el.focus();
+    el.scrollIntoView({ block: 'center' });
+    return;
+  }
+  // Скрытые/выключенные поля (например, formType) не могут принять фокус.
+  formError.focus();
+}
 function closeModal(){if(modal.open)modal.close()}
 const detail=document.getElementById('detailModal');
 function openDetail(i){const w=workshops[i];if(!w)return;document.body.classList.add('lock');if(!detail.open)detail.showModal();focusDialog(detail);document.getElementById('detailTitle').textContent=w.title;document.getElementById('detailMeta').innerHTML=`${w.age} &nbsp;·&nbsp; ${w.duration} &nbsp;·&nbsp; <strong>${w.price.toLocaleString('ru-RU')} ₽</strong>`;document.getElementById('detailShort').textContent=w.description;document.getElementById('detailSteps').replaceChildren(...w.steps.map(x=>{const li=document.createElement('li');li.textContent=x;return li}));document.getElementById('detailResult').textContent=w.result;document.getElementById('detailVisual').innerHTML=adaptedPicture(w.image,w.title,IMG_SIZES_DETAIL,true);document.getElementById('detailBook').onclick=()=>{closeDetail();openForm('booking',w.title)}}
@@ -103,13 +119,16 @@ document.addEventListener('click',e=>{
 // Отправка заявок через почтовый шлюз. Успех показывается только после ответа сервиса.
 form.addEventListener('submit', async e=>{
  e.preventDefault();if(!form.reportValidity())return;
+ formError.hidden=true;
  const submit=document.getElementById('submitRequest'), success=document.getElementById('success');
  const type=document.getElementById('formType').value||'Заявка с сайта', data=new FormData(form);
  data.set('Тип заявки',type);data.set('Согласие на обработку персональных данных','Получено; обязательный чекбокс отмечен');
  submit.disabled=true;submit.textContent='Отправляем…';
+ let result={};
  try{
   const response=await fetch(form.action,{method:'POST',body:JSON.stringify(Object.fromEntries(data.entries())),headers:{'Content-Type':'application/json','Accept':'application/json'}});
-  let result={};try{result=await response.json();}catch(_){}
+  try{result=await response.json();}catch(_){}
+  if(!result||typeof result!=='object')result={};
   if(!response.ok||result.success!==true)throw new Error('Сервис не подтвердил отправку');
   form.classList.add('hidden');
   success.querySelector('h3').textContent='Заявка отправлена';
@@ -117,7 +136,13 @@ form.addEventListener('submit', async e=>{
   success.querySelector('span').textContent='✓';
   success.classList.remove('hidden');
   success.focus();
- }catch(err){submit.disabled=false;submit.innerHTML='Повторить отправку <b aria-hidden="true">↻</b>';formError.textContent='Заявка не отправлена. Проверьте подключение и попробуйте ещё раз. Если ошибка повторится, свяжитесь с мастерской по телефону.';formError.hidden=false;formError.focus();}
+ }catch(err){
+  const serverMessage=typeof result.message==='string'&&result.message.trim()?result.message:'';
+  const message=err?.name==='AbortError'?`Сервер не ответил вовремя. Попробуйте ещё раз или позвоните: ${phoneText}.`:serverMessage||`Заявка не отправлена. Проверьте подключение и попробуйте ещё раз. Если ошибка повторится, позвоните: ${phoneText}.`;
+  submit.disabled=false;
+  submit.innerHTML='Повторить отправку <b aria-hidden="true">↻</b>';
+  showFormError(message,typeof result.field==='string'?result.field:'');
+ }
 });
 
 const burger=document.getElementById('burger'),mobile=document.getElementById('mobileMenu');
@@ -143,7 +168,14 @@ try{
  clearTimeout(window.__revealFallback);
 }
 form.addEventListener('invalid',e=>{if(e.target.matches('input,select,textarea'))e.target.setAttribute('aria-invalid','true')},true);
-form.addEventListener('input',e=>{if(e.target.matches('input,select,textarea'))e.target.removeAttribute('aria-invalid')});
+function clearFieldError(e){
+ if(!e.target.matches('input,select,textarea'))return;
+ e.target.removeAttribute('aria-invalid');
+ if(e.target.getAttribute('aria-describedby')==='formError')e.target.removeAttribute('aria-describedby');
+ formError.hidden=true;
+}
+form.addEventListener('input',clearFieldError);
+form.addEventListener('change',clearFieldError);
 
 // Полноэкранный просмотр фотографий гостей.
 (() => {

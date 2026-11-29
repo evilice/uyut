@@ -49,7 +49,7 @@ python3 tools/build-og-image.py         # после замены фото вх�
 Тексты, цены и порядок мастер-классов правятся только в `assets/data/workshops.json`.
 
 После правки `styles.css` / `main.js` / `images.js` поднять `?v=` в `index.html`.
-Сейчас: `styles.css` = 15, `main.js` = 8, `images.js` = 1; `catalog.js?v=` генератор
+Сейчас: `styles.css` = 15, `main.js` = 9, `images.js` = 1; `catalog.js?v=` генератор
 обновляет сам. Без этого годовой `immutable`-кэш держит старые файлы.
 
 ## Проверки
