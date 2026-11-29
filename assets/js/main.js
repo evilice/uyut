@@ -34,6 +34,7 @@ const MODE_FIELDSETS = {
   certificate: document.getElementById('certFields'),
 };
 const formError = document.getElementById('formError');
+const CONTACT_EMAIL = 'E-mail';
 const phoneText = document.querySelector('.contact-phone')?.textContent.trim() || '+7 (908) 540-38-88';
 let submitId = 0;
 // Та же таймзона, что и на сервере: иначе клиентский min разъедется с 422.
@@ -69,6 +70,7 @@ function openForm(type, workshop = '') {
     fieldset.disabled = name !== mode;
     fieldset.hidden = name !== mode;
   });
+  syncContactFields();
   document.getElementById('modalKicker').textContent = FORM_MODES[mode].kicker;
   document.getElementById('modalTitle').textContent = FORM_MODES[mode].title;
   document.getElementById('modalDesc').textContent = FORM_MODES[mode].desc;
@@ -127,12 +129,14 @@ form.addEventListener('submit', async e=>{
  e.preventDefault();
  clearFormError();
  const phone=form.elements.phone;
- const digits=phone.value.replace(/\D/g,'');
- if(digits.length<10||digits.length>15){
-  phone.setCustomValidity('Укажите корректный номер телефона.');
-  phone.reportValidity();
-  phone.focus();
-  return;
+ if(form.elements.contact.value!==CONTACT_EMAIL){
+  const digits=phone.value.replace(/\D/g,'');
+  if(digits.length<10||digits.length>15){
+   phone.setCustomValidity('Укажите корректный номер телефона.');
+   phone.reportValidity();
+   phone.focus();
+   return;
+  }
  }
  phone.setCustomValidity('');
  const id=++submitId;
@@ -152,6 +156,7 @@ form.addEventListener('submit', async e=>{
   form.reset();
   form.elements.formType.value='';
   form.elements.workshop.value='';
+  syncContactFields();
   submit.disabled=false;
   form.classList.add('hidden');
   success.classList.remove('hidden');
@@ -207,6 +212,26 @@ form.addEventListener('change',clearFieldError);
 // Backspace не застревает на скобках/дефисах. Ведущие 7/8 — код страны,
 // национальных цифр максимум 10; каретка сохраняется по числу цифр до неё.
 const phone=form.elements.phone;
+const email=form.elements.email;
+const contact=form.elements.contact;
+const phoneField=document.getElementById('phoneField');
+const emailField=document.getElementById('emailField');
+// Один канал связи на заявку: невыбранное поле выключено и не попадает в FormData.
+function syncContactFields(){
+ const byEmail=contact.value===CONTACT_EMAIL;
+ phoneField.hidden=byEmail;
+ phone.disabled=byEmail;
+ emailField.hidden=!byEmail;
+ email.disabled=!byEmail;
+ if(byEmail)phone.setCustomValidity('');
+ [phone,email].forEach(el=>{
+  if(!el.disabled)return;
+  el.removeAttribute('aria-invalid');
+  if(el.getAttribute('aria-describedby')==='formError')el.removeAttribute('aria-describedby');
+ });
+}
+contact.addEventListener('change',syncContactFields);
+syncContactFields();
 function formatPhone(d){
  let out='+7';
  if(d.length>0)out+='('+d.slice(0,3);

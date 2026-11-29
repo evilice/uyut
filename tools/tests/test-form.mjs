@@ -24,9 +24,10 @@ const scenario = async (evaluate, sleep, stub, label) => {
     };
     document.querySelector('[data-form="booking"]').click();
     const f=document.getElementById('modalForm'), e=f.elements;
+    e.contact.value='Телефон';
+    e.contact.dispatchEvent(new Event('change',{bubbles:true}));
     e.name.value='Тест Тестов';
     e.phone.value='+7 999 000-00-00';
-    e.email.value='test@example.com';
     e.people.value='2';
     const d=new Date(Date.now()+7*864e5), p=n=>String(n).padStart(2,'0');
     e.date.value=\`\${d.getFullYear()}-\${p(d.getMonth()+1)}-\${p(d.getDate())}T12:00\`;
@@ -50,6 +51,11 @@ const scenario = async (evaluate, sleep, stub, label) => {
       submitDisabled: document.getElementById('submitRequest').disabled,
       name: f.elements.name.value,
       phone: f.elements.phone.value,
+      contact: f.elements.contact.value,
+      phoneHidden: document.getElementById('phoneField').hidden,
+      phoneDisabled: f.elements.phone.disabled,
+      emailHidden: document.getElementById('emailField').hidden,
+      emailDisabled: f.elements.email.disabled,
       consent: f.elements.personalDataConsent.checked,
       formType: f.elements.formType.value,
     };
@@ -63,21 +69,22 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
   const payloads = await evaluate(`(async()=>{
     const d=new Date(Date.now()+7*864e5), p=n=>String(n).padStart(2,'0');
     const ymd=\`\${d.getFullYear()}-\${p(d.getMonth()+1)}-\${p(d.getDate())}\`;
-    const fill=(mode)=>{
+    const fill=(mode,contact='Телефон')=>{
       openForm(mode, mode==='booking'?'Гончарный круг':'');
       const e=document.getElementById('modalForm').elements;
+      e.contact.value=contact;
+      e.contact.dispatchEvent(new Event('change',{bubbles:true}));
       e.name.value='Анна';
-      e.phone.value='+7 908 540-38-88';
-      e.email.value='anna@example.org';
-      e.contact.value='Telegram';
+      if(contact==='E-mail')e.email.value='anna@example.org';
+      else e.phone.value='+7 908 540-38-88';
       e.comment.value='Хотим впервые';
       e.personalDataConsent.checked=true;
       if(mode==='booking'){e.people.value='2';e.date.value=\`\${ymd}T12:00\`;}
       if(mode==='event'){e.format.value='Корпоратив';e.guests.value='6';e.eventDate.value=ymd;e.place.value='Мастерская';}
       if(mode==='certificate'){e.sum.value='2000';}
     };
-    const send=async(mode)=>{
-      fill(mode);
+    const send=async(mode,contact)=>{
+      fill(mode,contact);
       window.__payload=null;
       window.fetch=async(url,opts)=>{
         window.__payload=JSON.parse(opts.body);
@@ -87,7 +94,7 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
       await window.__waitFor(()=>!document.getElementById('success').classList.contains('hidden'));
       return window.__payload;
     };
-    return {booking:await send('booking'),event:await send('event'),certificate:await send('certificate')};
+    return {booking:await send('booking'),event:await send('event'),certificate:await send('certificate'),email:await send('booking','E-mail')};
   })()`);
 
   const fields = await evaluate(`(()=>{
@@ -101,9 +108,30 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
     return {booking,event,sum:f.elements.sum.value,commentMax:f.elements.comment.maxLength};
   })()`);
 
+  const contacts = await evaluate(`(()=>{
+    const f=document.getElementById('modalForm'), e=f.elements;
+    const pf=document.getElementById('phoneField'), ef=document.getElementById('emailField');
+    const state=()=>({
+      contact:e.contact.value,
+      phoneHidden:pf.hidden,phoneDisabled:e.phone.disabled,phoneRequired:e.phone.required,
+      emailHidden:ef.hidden,emailDisabled:e.email.disabled,emailRequired:e.email.required,
+    });
+    const switchTo=(value)=>{e.contact.value=value;e.contact.dispatchEvent(new Event('change',{bubbles:true}));return state();};
+    f.reset();
+    openForm('booking');
+    const initial=state();
+    const email=switchTo('E-mail');
+    const telegram=switchTo('Telegram');
+    const max=switchTo('MAX');
+    return {initial,email,telegram,max};
+  })()`);
+
   const phones = await evaluate(`(()=>{
     openForm('booking');
-    const p=document.getElementById('modalForm').elements.phone, cases=[];
+    const e=document.getElementById('modalForm').elements;
+    e.contact.value='Телефон';
+    e.contact.dispatchEvent(new Event('change',{bubbles:true}));
+    const p=e.phone, cases=[];
     const type=(value)=>{
       p.value=value;
       p.dispatchEvent(new Event('input',{bubbles:true}));
@@ -128,6 +156,8 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
   const fieldError = await evaluate(`(async()=>{
     openForm('booking','Гончарный круг');
     const f=document.getElementById('modalForm'), e=f.elements;
+    e.contact.value='Телефон';
+    e.contact.dispatchEvent(new Event('change',{bubbles:true}));
     e.name.value='Анна';
     e.phone.value='+7 908 540-38-88';
     e.personalDataConsent.checked=true;
@@ -167,6 +197,8 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
       });
       openForm('booking');
       const f=document.getElementById('modalForm'), e=f.elements, submit=document.getElementById('submitRequest');
+      e.contact.value='Телефон';
+      e.contact.dispatchEvent(new Event('change',{bubbles:true}));
       e.name.value='Старый черновик';
       e.phone.value='+7 908 540-38-88';
       e.personalDataConsent.checked=true;
@@ -204,6 +236,8 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
     });
     openForm('booking');
     const f=document.getElementById('modalForm'), e=f.elements, submit=document.getElementById('submitRequest');
+    e.contact.value='Телефон';
+    e.contact.dispatchEvent(new Event('change',{bubbles:true}));
     e.name.value='Анна';
     e.phone.value='+7 908 540-38-88';
     e.personalDataConsent.checked=true;
@@ -230,19 +264,24 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
   const stored = await scenario(evaluate, sleep,
     `async () => ({ok:true, status:200, json: async () => ({success:true, stored:true})})`,
     'лишний stored');
-  return { payloads, fields, phones, fieldError, race, timeout, ok, bad, offline, stored, newErrors: errors.slice(before) };
+  return { payloads, fields, contacts, phones, fieldError, race, timeout, ok, bad, offline, stored, newErrors: errors.slice(before) };
 });
 
-const bookingKeys = ['formType','_honey','name','phone','email','contact','workshop','people','date','comment','personalDataConsent'].sort();
-const eventKeys = ['formType','_honey','name','phone','email','contact','format','guests','eventDate','place','comment','personalDataConsent'].sort();
-const certKeys = ['formType','_honey','name','phone','email','contact','sum','comment','personalDataConsent'].sort();
+const bookingKeys = ['formType','_honey','name','phone','contact','workshop','people','date','comment','personalDataConsent'].sort();
+const eventKeys = ['formType','_honey','name','phone','contact','format','guests','eventDate','place','comment','personalDataConsent'].sort();
+const certKeys = ['formType','_honey','name','phone','contact','sum','comment','personalDataConsent'].sort();
+const emailBookingKeys = ['formType','_honey','name','email','contact','workshop','people','date','comment','personalDataConsent'].sort();
 
 check('payload booking: ровно поля контракта', same(Object.keys(out.payloads.booking).sort(), bookingKeys), Object.keys(out.payloads.booking).sort());
 check('payload event: без полей booking/certificate', same(Object.keys(out.payloads.event).sort(), eventKeys), Object.keys(out.payloads.event).sort());
 check('payload certificate: без полей booking/event', same(Object.keys(out.payloads.certificate).sort(), certKeys), Object.keys(out.payloads.certificate).sort());
+check('payload e-mail: телефон не отправляется', same(Object.keys(out.payloads.email).sort(), emailBookingKeys) && out.payloads.email.contact === 'E-mail' && out.payloads.email.email === 'anna@example.org' && !('phone' in out.payloads.email), Object.keys(out.payloads.email).sort());
 check('payload: нет служебных ключей и чужих значений', !('Тип заявки' in out.payloads.booking) && !('Согласие на обработку персональных данных' in out.payloads.booking) && out.payloads.event.format === 'Корпоратив' && out.payloads.certificate.sum === '2000');
 check('F5: значения по умолчанию не подставляются', out.fields.booking.people === '' && out.fields.event.guests === '' && out.fields.event.format === '' && out.fields.sum === '' && out.fields.commentMax === 1500, out.fields);
 check('F5: min дат заполнен', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(out.fields.booking.dateMin) && /^\d{4}-\d{2}-\d{2}$/.test(out.fields.event.eventDateMin), out.fields);
+check('F12: по умолчанию телефон, e-mail скрыт', out.contacts.initial.contact === 'Телефон' && !out.contacts.initial.phoneHidden && !out.contacts.initial.phoneDisabled && out.contacts.initial.emailHidden && out.contacts.initial.emailDisabled, out.contacts.initial);
+check('F12: E-mail показывает почту и выключает телефон', out.contacts.email.phoneHidden && out.contacts.email.phoneDisabled && !out.contacts.email.emailHidden && !out.contacts.email.emailDisabled && out.contacts.email.emailRequired, out.contacts.email);
+check('F12: Telegram и MAX оставляют телефон', ['telegram','max'].every(k => !out.contacts[k].phoneHidden && !out.contacts[k].phoneDisabled && out.contacts[k].emailHidden && out.contacts[k].emailDisabled), out.contacts.telegram);
 const fullPhone = '+7(908)540-38-88';
 const progressive = ['+7(9','+7(90','+7(908','+7(908)5','+7(908)54','+7(908)540','+7(908)540-3','+7(908)540-38','+7(908)540-38-8',fullPhone];
 check('маска: посимвольный ввод +7(XXX)XXX-XX-XX', same(out.phones.cases.slice(0,10).map(x => x.after), progressive) && out.phones.cases[9].caret === fullPhone.length, out.phones.cases.slice(0,10));
@@ -258,7 +297,7 @@ check('во время запроса aria-busy и кнопка выключен
 check('таймаут 25 с: ошибка, кнопка активна, aria-busy снят', out.timeout.timeoutMs && !out.timeout.after.busy && !out.timeout.after.disabled && !out.timeout.after.formHidden && !out.timeout.after.errorHidden && out.timeout.after.text.startsWith('Повторить отправку') && out.timeout.after.error === 'Сервер не ответил вовремя. Попробуйте ещё раз или позвоните: +7 (908) 540-38-88.', out.timeout);
 check('успех: форма скрыта, показан успех', out.ok.formHidden && out.ok.successVisible, JSON.stringify(out.ok));
 check('успех: заголовок и иконка', out.ok.h3 === 'Заявка отправлена' && out.ok.icon === '✓', `${out.ok.h3} / ${out.ok.icon}`);
-check('успех: поля и согласие очищены', out.ok.name === '' && out.ok.phone === '' && !out.ok.consent && out.ok.formType === '', out.ok);
+check('успех: поля и согласие очищены, способ связи снова телефон', out.ok.name === '' && out.ok.phone === '' && !out.ok.consent && out.ok.formType === '' && out.ok.contact === 'Телефон' && !out.ok.phoneHidden && !out.ok.phoneDisabled && out.ok.emailHidden && out.ok.emailDisabled, out.ok);
 check('503: форма остаётся, ошибка видна', !out.bad.formHidden && !out.bad.successVisible && out.bad.warning.length > 0, JSON.stringify(out.bad));
 check('503: ошибка объявляется скринридером', out.bad.warningRole === 'alert');
 check('503: кнопка снова активна', !out.bad.submitDisabled && out.bad.submit.startsWith('Повторить отправку'), out.bad.submit);
