@@ -170,7 +170,25 @@ if (CASE === 'blocked') {
         note:!!document.querySelector('.catalog-unavailable-note'),
       };
     })()`);
-    return { ...r, filter, degraded, newErrors: errors.slice(before) };
+    const safe = await evaluate(`(()=>{
+      const w=window.WORKSHOPS[0];
+      const old={title:w.title,age:w.age,duration:w.duration};
+      w.title='<img id="xssProbe" src=x onerror="window.__xss=1">';
+      w.age='<b id="xssAge">x</b>';
+      w.duration='<i id="xssDuration">y</i>';
+      document.querySelector('#cards .detail').click();
+      const d=document.getElementById('detailModal');
+      const res={
+        probe:!!document.getElementById('xssProbe'),
+        age:!!document.getElementById('xssAge'),
+        duration:!!document.getElementById('xssDuration'),
+        executed:!!window.__xss,
+      };
+      d.querySelector('[data-detail-close]').click();
+      Object.assign(w,old);
+      return res;
+    })()`);
+    return { ...r, filter, degraded, safe, newErrors: errors.slice(before) };
   });
 
   check('catalog.js загрузился', out.catalogLoaded, `N=${out.N}, cards=${out.cards}`);
@@ -200,6 +218,7 @@ if (CASE === 'blocked') {
   check('фильтр сгруппирован и подписан', out.filter.groupRole === 'group' && out.filter.groupLabel.length > 0 && out.filter.controlsOk === true, JSON.stringify({ role: out.filter.groupRole, label: out.filter.groupLabel, controls: out.filter.controlsOk }));
   check('результат фильтра объявляется', out.filter.status === `Показано мастер-классов: ${out.N}`, out.filter.status);
   check('с catalog.js CTA доступны', out.degraded.class === false && out.degraded.actions === 'flex' && out.degraded.note === false, JSON.stringify(out.degraded));
+  check('данные модалки не внедряют HTML', !out.safe.probe && !out.safe.age && !out.safe.duration && !out.safe.executed, JSON.stringify(out.safe));
   check('нет исключений в консоли', out.newErrors.length === 0, out.newErrors.join(' | '));
 }
 

@@ -15,13 +15,17 @@ if (!catalogReady) {
 // Адаптивные картинки из assets/img/* (генерит tools/build-adapted-images.py).
 // Если пути нет в карте IMG_VARIANTS — отдаём исходник: деградация до «как было», а не битая картинка.
 const IMG_SIZES_DETAIL = "(min-width:701px) 820px, calc(100vw - 40px)";
+function escapeAttr(value){
+ return String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
 function adaptedPicture(src, alt, sizes, eager){
  const v=(window.IMG_VARIANTS||{})[src];
- if(!v) return `<img src="${src}" alt="${alt}"${eager?'':' loading="lazy"'} decoding="async">`;
- const ss=(arr)=>v.widths.map((w,i)=>`${arr[i]} ${w}w`).join(', ');
  const load = eager ? '' : ' loading="lazy"';
- return `<picture><source type="image/avif" srcset="${ss(v.avif)}" sizes="${sizes}">`+
-  `<img src="${v.webp[0]}" alt="${alt}" srcset="${ss(v.webp)}" sizes="${sizes}" width="${v.ratio[0]}" height="${v.ratio[1]}"${load} decoding="async"></picture>`;
+ if(!v) return `<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}"${load} decoding="async">`;
+ const ss=(arr)=>v.widths.map((w,i)=>`${escapeAttr(arr[i])} ${w}w`).join(', ');
+ const sizesAttr=escapeAttr(sizes);
+ return `<picture><source type="image/avif" srcset="${ss(v.avif)}" sizes="${sizesAttr}">`+
+  `<img src="${escapeAttr(v.webp[0])}" alt="${escapeAttr(alt)}" srcset="${ss(v.webp)}" sizes="${sizesAttr}" width="${escapeAttr(v.ratio[0])}" height="${escapeAttr(v.ratio[1])}"${load} decoding="async"></picture>`;
 }
 const modal=document.getElementById('modal'), form=document.getElementById('modalForm');
 const FORM_MODES = {
@@ -117,7 +121,14 @@ function showFormError(message, field) {
 }
 function closeModal(){if(modal.open)modal.close()}
 const detail=document.getElementById('detailModal');
-function openDetail(i){const w=workshops[i];if(!w)return;document.body.classList.add('lock');if(!detail.open)detail.showModal();focusDialog(detail);document.getElementById('detailTitle').textContent=w.title;document.getElementById('detailMeta').innerHTML=`${w.age} &nbsp;·&nbsp; ${w.duration} &nbsp;·&nbsp; <strong>${w.price.toLocaleString('ru-RU')} ₽</strong>`;document.getElementById('detailShort').textContent=w.description;document.getElementById('detailSteps').replaceChildren(...w.steps.map(x=>{const li=document.createElement('li');li.textContent=x;return li}));document.getElementById('detailResult').textContent=w.result;document.getElementById('detailVisual').innerHTML=adaptedPicture(w.image,w.title,IMG_SIZES_DETAIL,true);document.getElementById('detailBook').onclick=()=>{closeDetail();openForm('booking',w.title)}}
+function setDetailMeta(w){
+ const meta=document.getElementById('detailMeta');
+ meta.textContent=`${w.age} · ${w.duration} · `;
+ const price=document.createElement('strong');
+ price.textContent=`${w.price.toLocaleString('ru-RU')} ₽`;
+ meta.append(price);
+}
+function openDetail(i){const w=workshops[i];if(!w)return;document.body.classList.add('lock');if(!detail.open)detail.showModal();focusDialog(detail);document.getElementById('detailTitle').textContent=w.title;setDetailMeta(w);document.getElementById('detailShort').textContent=w.description;document.getElementById('detailSteps').replaceChildren(...w.steps.map(x=>{const li=document.createElement('li');li.textContent=x;return li}));document.getElementById('detailResult').textContent=w.result;document.getElementById('detailVisual').innerHTML=adaptedPicture(w.image,w.title,IMG_SIZES_DETAIL,true);document.getElementById('detailBook').onclick=()=>{closeDetail();openForm('booking',w.title)}}
 function closeDetail(){if(detail.open)detail.close()}
 // Esc и showModal закрывают диалог сами, минуя наши функции. Блокировку прокрутки
 // пересчитываем по факту «открыт ли хоть один диалог», иначе переход
