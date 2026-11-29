@@ -154,9 +154,6 @@ form.addEventListener('submit', async e=>{
   form.elements.workshop.value='';
   submit.disabled=false;
   form.classList.add('hidden');
-  success.querySelector('h3').textContent='Заявка отправлена';
-  success.querySelector('p').textContent='Спасибо! Свяжемся с вами по указанным контактам.';
-  success.querySelector('span').textContent='✓';
   success.classList.remove('hidden');
   success.focus();
  }catch(err){
