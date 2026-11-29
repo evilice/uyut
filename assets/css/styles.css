@@ -174,6 +174,10 @@ dialog.modal::backdrop{background:transparent}
 .modal-card{display:flex;flex-direction:column;overflow:hidden}
 .modal-card form{display:flex;flex-direction:column;gap:0;margin-top:24px;min-height:0;flex:1}
 .form-fields{display:grid;gap:13px;overflow:auto;min-height:0;padding-right:4px;scrollbar-width:thin;scrollbar-color:var(--gold-text) transparent}
+.form-fields fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:13px}
+.form-fields fieldset[hidden]{display:none}
+.form-summary{font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:0}
+.form-summary strong{display:block;margin-top:7px;padding:12px 13px;border:1px solid var(--line);background:var(--white);color:var(--ink);font-size:var(--fs-base);font-weight:400;letter-spacing:0;text-transform:none}
 .form-fields::-webkit-scrollbar,.detail-card::-webkit-scrollbar{width:8px}
 .form-fields::-webkit-scrollbar-thumb,.detail-card::-webkit-scrollbar-thumb{background:var(--gold-text);border-radius:var(--radius-photo)}
 .modal-card label{font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700}
@@ -189,6 +193,7 @@ dialog.modal::backdrop{background:transparent}
 .privacy-consent span{line-height:1.45}
 .privacy-consent a{color:inherit;text-decoration:underline}
 .send-error{color:var(--error);font-size:var(--fs-s);line-height:1.5;margin:8px 0}
+.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .hidden{display:none}
 .success{text-align:center;padding:35px 10px}
 .success span{display:grid;place-items:center;width:56px;height:56px;border:1px solid var(--gold);border-radius:50%;margin:0 auto 20px;color:var(--gold-text);font-size:var(--fs-xl)}
@@ -358,6 +363,7 @@ html:not(.js) .card-actions,html.reveal-fallback .card-actions{display:none}
 }
 
 @media(max-width:700px){
+  .form-fields fieldset{gap:10px}
   .about-extra{display:block;margin-top:36px}
   .about-extra h3{font-size:var(--fs-2xl)}
   .about-extra p{font-size:var(--fs-base)}

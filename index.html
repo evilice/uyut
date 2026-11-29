@@ -54,7 +54,7 @@
 <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&amp;family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
 <script>document.documentElement.classList.add('js');window.__uyutReady=false;window.__revealFallback=setTimeout(function(){if(!window.__uyutReady)document.documentElement.classList.add('reveal-fallback')},3000)</script>
-<link href="assets/css/styles.css?v=14" rel="stylesheet"/>
+<link href="assets/css/styles.css?v=15" rel="stylesheet"/>
 </head>
 <body>
 <a class="skip-link" href="#main">К содержанию</a>
@@ -218,8 +218,63 @@
 <section aria-labelledby="ratingHeading" class="rating-section"><div class="wrap rating-inner"><div><div class="section-label">Отзывы <span>и рейтинг</span></div><h2 id="ratingHeading">Нас можно найти в Яндексе</h2><p>Посмотрите рейтинг и отзывы о мастерской «УЮТ».</p><p><a class="rating-link" href="https://yandex.ru/maps/?text=Энгельс%20Маяковского%2047а" rel="noopener" target="_blank">Открыть отзывы на Яндекс Картах <span aria-hidden="true">↗</span></a></p></div><div class="rating-widget"><iframe frameborder="0" height="50" loading="lazy" src="https://yandex.ru/sprav/widget/rating-badge/99666567654?type=rating" title="Рейтинг мастерской «УЮТ» в Яндексе" width="150"></iframe></div></div></section>
 </main>
 <footer><div class="wrap footer-inner"><span>© 2026 УЮТ · мастерская творчества</span><div class="footer-legal"><a href="privacy.html">Политика конфиденциальности и обработки персональных данных</a><a href="consent.html">Согласие на обработку персональных данных</a><a href="user-agreement.html">Пользовательское соглашение</a></div><a href="#top">Наверх ↑</a></div></footer>
-<dialog class="modal" id="modal" aria-labelledby="modalTitle" tabindex="-1"><div class="modal-bg" data-close=""></div><div class="modal-card"><button type="button" class="close" data-close="" aria-label="Закрыть форму заявки">×</button><div class="section-label" id="modalKicker">Запись</div><h2 id="modalTitle">Записаться</h2><p id="modalDesc">Оставьте контакты — мы свяжемся с вами и согласуем детали.</p><form action="send.php" aria-describedby="formNote" id="modalForm" method="POST"><div class="form-fields"><input id="formType" name="formType" type="hidden"/><input aria-hidden="true" autocomplete="off" class="honeypot" name="_honey" tabindex="-1" type="text"/><label id="workshopField">Мастер-класс<input id="workshopInput" name="Мастер-класс" readonly=""/></label><div id="bookingFields"><label>Имя <span aria-hidden="true" class="req">*</span><input autocomplete="name" name="name" placeholder="Как к вам обращаться?" required=""/></label><label>Телефон <span aria-hidden="true" class="req">*</span><input autocomplete="tel" inputmode="tel" name="phone" placeholder="+7 ___ ___-__-__" required="" type="tel"/></label><label>E-mail<input autocomplete="email" name="email" placeholder="name@example.com" type="email"/></label><label>Способ связи<select name="contact"><option>Телефон</option><option>Telegram</option></select></label><div class="two-fields"><label>Участников<input inputmode="numeric" min="1" name="people" type="number" value="2"/></label><label>Желаемая дата и время<input name="date" type="datetime-local"/></label></div><label>Комментарий<textarea name="comment" placeholder="Например, пожелания по сюжету" rows="3"></textarea></label></div><div class="hidden" id="eventFields"><label>Имя <span aria-hidden="true" class="req">*</span><input autocomplete="name" name="eventName" placeholder="Как к вам обращаться?"/></label><label>Телефон <span aria-hidden="true" class="req">*</span><input autocomplete="tel" inputmode="tel" name="eventPhone" placeholder="+7 ___ ___-__-__" type="tel"/></label><label>E-mail<input autocomplete="email" name="eventEmail" placeholder="name@example.com" type="email"/></label><label>Формат мероприятия<select name="format"><option>Детский день рождения</option><option>День рождения для взрослых</option><option>Девичник / встреча</option><option>Корпоратив</option><option>Выездной мастер-класс</option></select></label><div class="two-fields"><label>Гостей<input min="2" name="guests" type="number" value="6"/></label><label>Желаемая дата<input name="eventDate" type="date"/></label></div><label>Место проведения<input name="place" placeholder="В мастерской / ваш адрес"/></label><label>Комментарий<textarea name="eventComment" rows="3"></textarea></label></div><div class="hidden" id="certFields"><label>Сумма сертификата<input min="500" name="sum" placeholder="Например, 2000" step="100" type="number"/></label><label>Имя <span aria-hidden="true" class="req">*</span><input autocomplete="name" name="certName" placeholder="Как к вам обращаться?"/></label><label>Телефон <span aria-hidden="true" class="req">*</span><input autocomplete="tel" inputmode="tel" name="certPhone" placeholder="+7 ___ ___-__-__" type="tel"/></label><label>E-mail<input autocomplete="email" name="certEmail" placeholder="name@example.com" type="email"/></label></div></div><div class="form-actions"><label class="privacy-consent"><input name="personalDataConsent" required="" type="checkbox" value="Да"/><span><span aria-hidden="true" class="req">*</span> Даю отдельное согласие на обработку персональных данных для ответа на заявку. С <a href="consent.html" rel="noopener" target="_blank">текстом согласия</a> и <a href="privacy.html" rel="noopener" target="_blank">политикой обработки персональных данных</a> ознакомлен(а).</span></label>
-<button class="button button-gold full" id="submitRequest" type="submit">Отправить заявку</button><small class="form-note" id="formNote"><span class="req" aria-hidden="true">*</span> Обязательные поля. Данные будут отправлены оператору для обработки заявки; рекламные рассылки не выполняются.</small></div></form><div class="success hidden" id="success" role="status" tabindex="-1"><span aria-hidden="true">✓</span><h3>Заявка отправлена</h3><p>Спасибо! Свяжемся с вами по указанным контактам.</p><button type="button" class="button button-dark" data-close="" aria-label="Закрыть окно заявки">Закрыть</button></div></div></dialog>
+<dialog class="modal" id="modal" aria-labelledby="modalTitle" aria-describedby="modalDesc" tabindex="-1">
+<div class="modal-bg" data-close=""></div>
+<div class="modal-card">
+<button type="button" class="close" data-close="" aria-label="Закрыть форму заявки">×</button>
+<div class="section-label" id="modalKicker">Запись</div>
+<h2 id="modalTitle">Записаться</h2>
+<p id="modalDesc">Оставьте контакты — мы свяжемся с вами и согласуем детали.</p>
+<form action="/api/feedback" aria-describedby="formNote" id="modalForm" method="POST">
+<div class="form-fields">
+<input id="formType" name="formType" type="hidden"/>
+<input aria-hidden="true" autocomplete="off" class="honeypot" name="_honey" tabindex="-1" type="text"/>
+<label>Имя <span aria-hidden="true" class="req">*</span><input autocomplete="name" maxlength="80" name="name" placeholder="Как к вам обращаться?" required/></label>
+<label>Телефон <span aria-hidden="true" class="req">*</span><input autocomplete="tel" inputmode="tel" maxlength="25" name="phone" pattern="[0-9+\(\)\s\-]{10,25}" placeholder="+7 ___ ___-__-__" required title="Например: +7 908 540-38-88" type="tel"/></label>
+<label>E-mail<input autocapitalize="off" autocomplete="email" inputmode="email" maxlength="254" name="email" placeholder="name@example.com" spellcheck="false" type="email"/></label>
+<label>Способ связи<select name="contact"><option>Телефон</option><option>Telegram</option></select></label>
+<fieldset id="bookingFields">
+<p class="form-summary">Мастер-класс: <strong id="workshopTitle"></strong></p>
+<input id="workshopInput" name="workshop" type="hidden"/>
+<div class="two-fields">
+<label>Участников<input inputmode="numeric" max="50" min="1" name="people" type="number"/></label>
+<label>Желаемая дата и время<input name="date" type="datetime-local"/></label>
+</div>
+</fieldset>
+<fieldset disabled hidden id="eventFields">
+<label>Формат мероприятия<select name="format" required><option disabled selected value="">Выберите формат</option><option>Детский день рождения</option><option>День рождения для взрослых</option><option>Девичник / встреча</option><option>Корпоратив</option><option>Выездной мастер-класс</option></select></label>
+<div class="two-fields">
+<label>Гостей<input inputmode="numeric" max="100" min="2" name="guests" type="number"/></label>
+<label>Желаемая дата<input name="eventDate" type="date"/></label>
+</div>
+<label>Место проведения<input maxlength="200" name="place" placeholder="В мастерской / ваш адрес"/></label>
+</fieldset>
+<fieldset disabled hidden id="certFields">
+<label>Сумма сертификата<input inputmode="numeric" max="100000" min="500" name="sum" placeholder="Например, 2000" step="100" type="number"/></label>
+</fieldset>
+<label>Комментарий<textarea maxlength="1500" name="comment" placeholder="Расскажите о пожеланиях" rows="3"></textarea></label>
+</div>
+<div class="form-actions">
+<label class="privacy-consent">
+<input name="personalDataConsent" required type="checkbox" value="Да"/>
+<span><span aria-hidden="true" class="req">*</span> Даю отдельное согласие на
+обработку персональных данных для ответа на заявку. С
+<a href="consent.html" rel="noopener" target="_blank">текстом согласия<span
+class="visually-hidden"> (откроется в новой вкладке)</span></a> и
+<a href="privacy.html" rel="noopener" target="_blank">политикой обработки
+персональных данных<span class="visually-hidden"> (откроется в новой
+вкладке)</span></a> ознакомлен(а).</span>
+</label>
+<p class="send-error" id="formError" role="alert" tabindex="-1" hidden></p>
+<button class="button button-gold full" id="submitRequest" type="submit">Отправить заявку</button>
+<small class="form-note" id="formNote"><span class="req" aria-hidden="true">*</span>
+Обязательные поля. Данные будут отправлены оператору для обработки заявки;
+рекламные рассылки не выполняются.</small>
+</div>
+</form>
+<div class="success hidden" id="success" role="status" tabindex="-1"><span aria-hidden="true">✓</span><h3>Заявка отправлена</h3><p>Спасибо! Свяжемся с вами по указанным контактам.</p><button type="button" class="button button-dark" data-close="" aria-label="Закрыть окно заявки">Закрыть</button></div>
+</div>
+</dialog>
 <dialog class="modal" id="detailModal" aria-labelledby="detailTitle" tabindex="-1"><div class="modal-bg" data-detail-close=""></div><div class="detail-card"><button type="button" class="close" data-detail-close="" aria-label="Закрыть описание">×</button><div class="detail-visual" id="detailVisual"><span aria-hidden="true">✦</span></div><div class="section-label" id="detailKicker">Мастер-класс</div><h2 id="detailTitle"></h2><div class="detail-meta" id="detailMeta"></div><p id="detailShort"></p><div class="detail-body"><h3>Как проходит</h3><ol id="detailSteps"></ol><h3>Результат</h3><p id="detailResult"></p><p class="included">В стоимость включены все материалы и помощь мастера. Дату и время согласуем при записи.</p><button class="button button-green full" id="detailBook" type="button">Записаться</button></div></div></dialog>
 <dialog class="guest-lightbox" id="guestLightbox" aria-label="Просмотр фотографий гостей" aria-modal="true">
 <div class="guest-lightbox-shell">
