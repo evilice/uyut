@@ -46,6 +46,7 @@ DEFAULT_FILTER_RE = re.compile(r'<div[^>]*\bid="workFilters"[^>]*\bdata-default-
 CARD_TAGS_RE = re.compile(r'<article class="work-card"[^>]*\bdata-tags="([^"]*)"')
 
 REQUIRED = ("title", "age", "duration", "price", "category", "description", "steps", "result", "image")
+TEXT_FIELDS = ("title", "age", "duration", "description", "result", "image")
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
@@ -62,10 +63,14 @@ def price_text(value):
     return f"{value:,}".replace(",", "\u00a0") + " ₽"
 
 
+def card_categories(w):
+    return w.get("categories") or [w["category"]]
+
+
 def card_html(w, index, category_label):
     i = str(index)
     title = w["title"]
-    tags = " ".join(w.get("categories") or [w["category"]])
+    tags = " ".join(card_categories(w))
     return (
         f'<article class="work-card" data-tags="{esc(tags)}">'
         '<div class="work-visual">'
@@ -97,6 +102,9 @@ def validate(data, manifest):
             fail(f"некорректная подпись категории: {key!r}")
     if "newyear" not in categories:
         fail("в categories нет обязательной категории 'newyear'")
+    labels = [label.strip() for label in categories.values()]
+    if len(labels) != len(set(labels)):
+        fail("подписи категорий повторяются")
 
     workshops = data.get("workshops")
     if not isinstance(workshops, list) or not workshops:
@@ -107,16 +115,28 @@ def validate(data, manifest):
         missing = [k for k in REQUIRED if k not in w]
         if missing:
             fail(f"запись {n}: нет полей {missing}")
-        if w["category"] not in categories:
+        for field in TEXT_FIELDS:
+            if not isinstance(w[field], str) or not w[field].strip():
+                fail(f"запись {n}: {field} должен быть непустой строкой")
+        if not isinstance(w["category"], str) or w["category"] not in categories:
             fail(f"запись {n}: неизвестная категория {w['category']!r}")
-        cats = w.get("categories") or [w["category"]]
-        if not isinstance(cats, list) or not all(c in categories for c in cats):
-            fail(f"запись {n}: categories должен быть массивом известных категорий")
+        if "categories" in w:
+            cats = w["categories"]
+            if not isinstance(cats, list) or not cats:
+                fail(f"запись {n}: categories должен быть непустым массивом")
+            if not all(isinstance(c, str) for c in cats):
+                fail(f"запись {n}: categories должен содержать только строки")
+            if len(cats) != len(set(cats)):
+                fail(f"запись {n}: categories не должен содержать дубли")
+        else:
+            cats = [w["category"]]
+        if not all(c in categories for c in cats):
+            fail(f"запись {n}: categories должен содержать известные категории")
         if w["category"] not in cats:
             fail(f"запись {n}: categories должен содержать основной category")
-        if not isinstance(w["price"], int) or w["price"] < 0:
+        if type(w["price"]) is not int or w["price"] < 0:
             fail(f"запись {n}: price должен быть целым >= 0")
-        if not isinstance(w["steps"], list) or not w["steps"] or not all(isinstance(s, str) and s for s in w["steps"]):
+        if not isinstance(w["steps"], list) or not w["steps"] or not all(isinstance(s, str) and s.strip() for s in w["steps"]):
             fail(f"запись {n}: steps должен быть непустым массивом строк")
         if w["title"] in seen:
             fail(f"дубль title: {w['title']!r}")
@@ -136,12 +156,12 @@ def filter_keys(workshops):
     keys = ["newyear"]
     seen = set(keys)
     for w in workshops:
-        first = (w.get("categories") or [w["category"]])[0]
+        first = card_categories(w)[0]
         if first not in seen:
             seen.add(first)
             keys.append(first)
     for w in workshops:
-        for key in w.get("categories") or [w["category"]]:
+        for key in card_categories(w):
             if key not in seen:
                 seen.add(key)
                 keys.append(key)
@@ -196,7 +216,7 @@ def check_invariants(text, workshops, categories):
             f"кнопки не совпадают с тегами карточек: {sorted(set(buttons))} != {sorted(expected_keys)}"
         )
 
-    expected_tags = [" ".join(w.get("categories") or [w["category"]]) for w in workshops]
+    expected_tags = [" ".join(card_categories(w)) for w in workshops]
     if CARD_TAGS_RE.findall(text) != expected_tags:
         raise RuntimeError("data-tags карточек не совпадают с categories")
 
