@@ -11,8 +11,9 @@ const check = (name, ok, detail = '') => {
 };
 
 if (CASE === 'blocked') {
-  const out = await withBrowser(async ({ evaluate, errors, sleep }) => {
+  const out = await withBrowser(async ({ evaluate, errors, consoleErrors, sleep }) => {
     const before = errors.length;
+    const beforeConsole = consoleErrors.length;
     const cards = await evaluate(`document.querySelectorAll('#cards .work-card').length`);
     const pics = await evaluate(`document.querySelectorAll('#cards picture').length`);
     const filter = await evaluate(`(async()=>{
@@ -56,7 +57,7 @@ if (CASE === 'blocked') {
     await evaluate(`document.querySelector('#modal [data-close]')?.click(); 'x'`);
     await evaluate(`document.querySelector('#cards .detail').click(); 'x'`);
     await sleep(80);
-    return { cards, pics, filter, degraded, newErrors: errors.slice(before) };
+    return { cards, pics, filter, degraded, newErrors: [...errors.slice(before), ...consoleErrors.slice(beforeConsole)] };
   }, {
     beforeNavigate: async ({ call }) => {
       await call('Network.enable');
@@ -72,8 +73,9 @@ if (CASE === 'blocked') {
   check('без catalog.js: CTA скрыты и есть пояснение', out.degraded.class && out.degraded.actions === 'none' && out.degraded.note.length > 0, JSON.stringify(out.degraded));
   check('клики не бросают исключений', out.newErrors.length === 0, out.newErrors.join(' | '));
 } else {
-  const out = await withBrowser(async ({ evaluate, errors }) => {
+  const out = await withBrowser(async ({ evaluate, errors, consoleErrors }) => {
     const before = errors.length;
+    const beforeConsole = consoleErrors.length;
     const r = await evaluate(`(async()=>{
       const N = Array.isArray(window.WORKSHOPS) ? window.WORKSHOPS.length : 0;
       const cards = [...document.querySelectorAll('#cards .work-card')];
@@ -188,7 +190,7 @@ if (CASE === 'blocked') {
       Object.assign(w,old);
       return res;
     })()`);
-    return { ...r, filter, degraded, safe, newErrors: errors.slice(before) };
+    return { ...r, filter, degraded, safe, newErrors: [...errors.slice(before), ...consoleErrors.slice(beforeConsole)] };
   });
 
   check('catalog.js загрузился', out.catalogLoaded, `N=${out.N}, cards=${out.cards}`);
@@ -219,7 +221,7 @@ if (CASE === 'blocked') {
   check('результат фильтра объявляется', out.filter.status === `Показано мастер-классов: ${out.N}`, out.filter.status);
   check('с catalog.js CTA доступны', out.degraded.class === false && out.degraded.actions === 'flex' && out.degraded.note === false, JSON.stringify(out.degraded));
   check('данные модалки не внедряют HTML', !out.safe.probe && !out.safe.age && !out.safe.duration && !out.safe.executed, JSON.stringify(out.safe));
-  check('нет исключений в консоли', out.newErrors.length === 0, out.newErrors.join(' | '));
+  check('нет ошибок в консоли', out.newErrors.length === 0, out.newErrors.join(' | '));
 }
 
 if (fails.length) {

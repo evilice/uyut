@@ -3,7 +3,8 @@
 //   scriptDisabled — отключить JS до навигации (проверка no-JS);
 //   waitReady      — ждать инициализацию сайта (по умолчанию true);
 //   beforeNavigate — хук для Network.setBlockedURLs / Emulation / addScriptToEvaluateOnNewDocument.
-// В колбэк передаются { call, evaluate, sleep, errors }, где errors — Runtime.exceptionThrown.
+// В колбэк передаются { call, evaluate, sleep, errors, consoleErrors }, где errors —
+// Runtime.exceptionThrown, consoleErrors — console.error/assert.
 import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -76,8 +77,13 @@ export async function withBrowser(fn, opts = {}) {
   await waitDevtools();
   const version = await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json();
   const errors = [];
+  const consoleErrors = [];
   const flat = new Session(new WebSocket(version.webSocketDebuggerUrl), msg => {
     if (msg.method === 'Runtime.exceptionThrown') errors.push(describeException(msg.params));
+    if (msg.method === 'Runtime.consoleAPICalled' && (msg.params.type === 'error' || msg.params.type === 'assert')) {
+      const text = (msg.params.args || []).map(a => a.value ?? a.description ?? '').join(' ').trim();
+      consoleErrors.push(text || `console.${msg.params.type}`);
+    }
   });
   await flat.open;
   await flat.send('Target.setDiscoverTargets', { discover: true });
@@ -118,7 +124,7 @@ export async function withBrowser(fn, opts = {}) {
       await sleep(500);
     }
 
-    return await fn({ call, evaluate, sleep, errors });
+    return await fn({ call, evaluate, sleep, errors, consoleErrors });
   } finally {
     flat.close();
     chrome.kill('SIGTERM');
