@@ -37,8 +37,11 @@ WEBP_Q, WEBP_M, AVIF_Q = 78, 6, 45
 CLASSES = {f"assets/master-classes-jpeg/photo-{i:02d}.jpg": (385, 362) for i in range(1, 20)}
 # original-02/05 остались единственными фото из старой вставки; остальные заменены на photo-16…19
 CLASSES.update({f"assets/embedded/original-{i:02d}.png": (385, 362) for i in (2, 5)})
+# Новогодние карточки: те же боксы 3-колоночной сетки, что и у остальных мастер-классов.
+NEWYEAR = {f"assets/newyear/uyut_ng_{i:02d}.webp": (385, 362) for i in range(1, 12)}
 
 TABLE = {
+    "newyear": NEWYEAR,
     "classes": CLASSES,
     "guests": {f"assets/guests/uyut_g_{i:02d}.webp": (384, 176) for i in range(1, 7)},
     "about": {

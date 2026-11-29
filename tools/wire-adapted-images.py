@@ -43,7 +43,7 @@ def sizes_for(src, cls):
         return SIZES["about"]
     if src.startswith("assets/guests/"):
         return SIZES["guests"]
-    if "master-classes-jpeg" in src or "/embedded/" in src:
+    if "master-classes-jpeg" in src or "/embedded/" in src or src.startswith("assets/newyear/"):
         return SIZES["classes"]
     if "gift-certificate" in src:
         return SIZES["cert"]

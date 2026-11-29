@@ -1,4 +1,279 @@
 {
+ "assets/newyear/uyut_ng_01.webp": {
+  "source": "assets/newyear/uyut_ng_01.webp",
+  "natural": [
+   1122,
+   1402
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/newyear/uyut_ng_01-770.webp",
+     "bytes": 102950,
+     "w": 770,
+     "h": 962
+    },
+    "avif": {
+     "path": "assets/img/newyear/uyut_ng_01-770.avif",
+     "bytes": 51918,
+     "w": 770,
+     "h": 962
+    }
+   }
+  ]
+ },
+ "assets/newyear/uyut_ng_02.webp": {
+  "source": "assets/newyear/uyut_ng_02.webp",
+  "natural": [
+   1122,
+   1402
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/newyear/uyut_ng_02-770.webp",
+     "bytes": 83348,
+     "w": 770,
+     "h": 962
+    },
+    "avif": {
+     "path": "assets/img/newyear/uyut_ng_02-770.avif",
+     "bytes": 42731,
+     "w": 770,
+     "h": 962
+    }
+   }
+  ]
+ },
+ "assets/newyear/uyut_ng_03.webp": {
+  "source": "assets/newyear/uyut_ng_03.webp",
+  "natural": [
+   941,
+   1672
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/newyear/uyut_ng_03-770.webp",
+     "bytes": 88762,
+     "w": 770,
+     "h": 1368
+    },
+    "avif": {
+     "path": "assets/img/newyear/uyut_ng_03-770.avif",
+     "bytes": 46936,
+     "w": 770,
+     "h": 1368
+    }
+   }
+  ]
+ },
+ "assets/newyear/uyut_ng_04.webp": {
+  "source": "assets/newyear/uyut_ng_04.webp",
+  "natural": [
+   1122,
+   1402
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/newyear/uyut_ng_04-770.webp",
+     "bytes": 127850,
+     "w": 770,
+     "h": 962
+    },
+    "avif": {
+     "path": "assets/img/newyear/uyut_ng_04-770.avif",
+     "bytes": 60598,
+     "w": 770,
+     "h": 962
+    }
+   }
+  ]
+ },
+ "assets/newyear/uyut_ng_05.webp": {
+  "source": "assets/newyear/uyut_ng_05.webp",
+  "natural": [
+   1122,
+   1402
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/newyear/uyut_ng_05-770.webp",
+     "bytes": 261866,
+     "w": 770,
+     "h": 962
+    },
+    "avif": {
+     "path": "assets/img/newyear/uyut_ng_05-770.avif",
+     "bytes": 105987,
+     "w": 770,
+     "h": 962
+    }
+   }
+  ]
+ },
+ "assets/newyear/uyut_ng_06.webp": {
+  "source": "assets/newyear/uyut_ng_06.webp",
+  "natural": [
+   1122,
+   1402
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/newyear/uyut_ng_06-770.webp",
+     "bytes": 75758,
+     "w": 770,
+     "h": 962
+    },
+    "avif": {
+     "path": "assets/img/newyear/uyut_ng_06-770.avif",
+     "bytes": 41288,
+     "w": 770,
+     "h": 962
+    }
+   }
+  ]
+ },
+ "assets/newyear/uyut_ng_07.webp": {
+  "source": "assets/newyear/uyut_ng_07.webp",
+  "natural": [
+   1500,
+   1049
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/newyear/uyut_ng_07-770.webp",
+     "bytes": 58036,
+     "w": 770,
+     "h": 538
+    },
+    "avif": {
+     "path": "assets/img/newyear/uyut_ng_07-770.avif",
+     "bytes": 30889,
+     "w": 770,
+     "h": 538
+    }
+   }
+  ]
+ },
+ "assets/newyear/uyut_ng_08.webp": {
+  "source": "assets/newyear/uyut_ng_08.webp",
+  "natural": [
+   1122,
+   1402
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/newyear/uyut_ng_08-770.webp",
+     "bytes": 111238,
+     "w": 770,
+     "h": 962
+    },
+    "avif": {
+     "path": "assets/img/newyear/uyut_ng_08-770.avif",
+     "bytes": 52250,
+     "w": 770,
+     "h": 962
+    }
+   }
+  ]
+ },
+ "assets/newyear/uyut_ng_09.webp": {
+  "source": "assets/newyear/uyut_ng_09.webp",
+  "natural": [
+   1122,
+   1402
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/newyear/uyut_ng_09-770.webp",
+     "bytes": 74060,
+     "w": 770,
+     "h": 962
+    },
+    "avif": {
+     "path": "assets/img/newyear/uyut_ng_09-770.avif",
+     "bytes": 38713,
+     "w": 770,
+     "h": 962
+    }
+   }
+  ]
+ },
+ "assets/newyear/uyut_ng_10.webp": {
+  "source": "assets/newyear/uyut_ng_10.webp",
+  "natural": [
+   1122,
+   1402
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/newyear/uyut_ng_10-770.webp",
+     "bytes": 203400,
+     "w": 770,
+     "h": 962
+    },
+    "avif": {
+     "path": "assets/img/newyear/uyut_ng_10-770.avif",
+     "bytes": 85747,
+     "w": 770,
+     "h": 962
+    }
+   }
+  ]
+ },
+ "assets/newyear/uyut_ng_11.webp": {
+  "source": "assets/newyear/uyut_ng_11.webp",
+  "natural": [
+   720,
+   1280
+  ],
+  "css_max": 385,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/newyear/uyut_ng_11-720.webp",
+     "bytes": 75358,
+     "w": 720,
+     "h": 1280
+    },
+    "avif": {
+     "path": "assets/img/newyear/uyut_ng_11-720.avif",
+     "bytes": 43420,
+     "w": 720,
+     "h": 1280
+    }
+   }
+  ]
+ },
  "assets/master-classes-jpeg/photo-01.jpg": {
   "source": "assets/master-classes-jpeg/photo-01.jpg",
   "natural": [

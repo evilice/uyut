@@ -125,7 +125,9 @@ function setDetailMeta(w){
  const meta=document.getElementById('detailMeta');
  meta.textContent=`${w.age} · ${w.duration} · `;
  const price=document.createElement('strong');
- price.textContent=`${w.price.toLocaleString('ru-RU')} ₽`;
+ const from=w.price.toLocaleString('ru-RU');
+ const to=w.price_max ? '–'+w.price_max.toLocaleString('ru-RU') : '';
+ price.textContent=`${from}${to} ₽`;
  meta.append(price);
 }
 function openDetail(i){const w=workshops[i];if(!w)return;document.body.classList.add('lock');if(!detail.open)detail.showModal();focusDialog(detail);document.getElementById('detailTitle').textContent=w.title;setDetailMeta(w);document.getElementById('detailShort').textContent=w.description;document.getElementById('detailSteps').replaceChildren(...w.steps.map(x=>{const li=document.createElement('li');li.textContent=x;return li}));document.getElementById('detailResult').textContent=w.result;document.getElementById('detailVisual').innerHTML=adaptedPicture(w.image,w.title,IMG_SIZES_DETAIL,true);document.getElementById('detailBook').onclick=()=>{closeDetail();openForm('booking',w.title)}}

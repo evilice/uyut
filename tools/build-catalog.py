@@ -31,7 +31,7 @@ FILTERS_START = "<!--@filters:start-->"
 FILTERS_END = "<!--@filters:end-->"
 GRID_OPEN = '<div class="workshop-grid" id="cards">'
 EMPTY_GRID = GRID_OPEN + "</div>"
-DEFAULT_FILTER = "all"
+DEFAULT_FILTER = "newyear"
 ALL_LABEL = "Все"
 EMPTY_STATE = (
     '<p class="work-empty" id="workEmpty" role="status" aria-live="polite" hidden>\n'
@@ -66,8 +66,11 @@ def esc(value):
     return html.escape(str(value), quote=True)
 
 
-def price_text(value):
-    return f"{value:,}".replace(",", "\u00a0") + " ₽"
+def price_text(w):
+    value = f"{w['price']:,}".replace(",", "\u00a0")
+    if "price_max" in w:
+        value += "–" + f"{w['price_max']:,}".replace(",", "\u00a0")
+    return value + " ₽"
 
 
 def card_categories(w):
@@ -88,7 +91,7 @@ def card_html(w, index, category_label):
         f'<div class="meta"><span>{esc(w["age"])}</span><span aria-hidden="true">·</span><span>{esc(w["duration"])}</span></div>'
         f'<p>{esc(w["description"])}</p>'
         '<div class="work-bottom">'
-        f'<span class="price">{price_text(w["price"])}</span>'
+        f'<span class="price">{price_text(w)}</span>'
         '<div class="card-actions">'
         f'<button type="button" class="mini-btn detail" data-i="{i}" aria-label="Подробнее: {esc(title)}">Подробнее</button>'
         f'<button type="button" class="mini-btn primary book" data-i="{i}" aria-label="Записаться: {esc(title)}">Записаться</button>'
@@ -143,6 +146,9 @@ def validate(data, manifest):
             fail(f"запись {n}: categories должен содержать основной category")
         if type(w["price"]) is not int or w["price"] < 0:
             fail(f"запись {n}: price должен быть целым >= 0")
+        if "price_max" in w:
+            if type(w["price_max"]) is not int or w["price_max"] < w["price"]:
+                fail(f"запись {n}: price_max должен быть целым >= price")
         if not isinstance(w["steps"], list) or not w["steps"] or not all(isinstance(s, str) and s.strip() for s in w["steps"]):
             fail(f"запись {n}: steps должен быть непустым массивом строк")
         if w["title"] in seen:
