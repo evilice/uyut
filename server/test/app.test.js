@@ -68,6 +68,9 @@ before(async () => {
     config: loadConfig({ PUBLIC_DIR: publicDir, MAX_BOT_TOKEN: 't', MAX_CHAT_ID: '1' }),
     maxClient,
     logger,
+    // B8.6: лимит сбрасывается между сценариями; сценарии 429 используют
+    // отдельные handler'ы (limited и прямые вызовы с injected clock).
+    rateLimiter: { check: () => ({ allow: true, retryAfter: 0 }) },
   });
   main = await startServer(mainHandler);
   unconfigured = await startServer(
@@ -426,6 +429,7 @@ test('production Origin: только точное совпадение со SIT
     ['https://uyutengels.ru/', 200],
     ['http://uyutengels.ru', 403],
     ['https://evil.example', 403],
+    ['https://www.uyutengels.ru', 403],
     ['null', 403],
     [undefined, 200],
   ];
@@ -442,4 +446,129 @@ test('стриминговый лимит тела: 40 КБ без Content-Lengt
   const res = new MockRes();
   await handler(mockReq({ body: 'x'.repeat(40000) }), res);
   assert.equal(res.statusCode, 413);
+});
+
+// --- Матрица B8 ---
+
+test('HEAD /api/health → 200 без тела', async () => {
+  const res = await fetch(`${main.base}/api/health`, { method: 'HEAD' });
+  assert.equal(res.status, 200);
+  assert.equal((await res.text()).length, 0);
+});
+
+test('activeRequests: во время медленной заявки 1, в покое 0; health не считается', async () => {
+  let release;
+  sendImpl = () => new Promise((resolve) => (release = resolve));
+  const pending = post(main.base, JSON.stringify(BOOKING));
+  let during;
+  for (let i = 0; i < 50; i += 1) {
+    during = await (await fetch(`${main.base}/api/health`)).json();
+    if (during.activeRequests === 1) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(during.activeRequests, 1);
+  release();
+  assert.equal((await pending).status, 200);
+  const idle = await (await fetch(`${main.base}/api/health`)).json();
+  assert.equal(idle.activeRequests, 0);
+  sendImpl = async () => {};
+});
+
+test('чужие media type → 415', async () => {
+  for (const type of ['application/json-patch+json', 'multipart/form-data; boundary=x']) {
+    const res = await post(main.base, 'x', { 'Content-Type': type });
+    assert.equal(res.status, 415, type);
+    assert.deepEqual(await res.json(), { success: false, message: 'Формат запроса не поддерживается.' });
+  }
+});
+
+test('chunked-тело >32 КБ по реальному HTTP → 413 с точным текстом', async () => {
+  const result = await new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port: new URL(main.base).port,
+        path: '/api/feedback',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' },
+      },
+      (res) => {
+        let body = '';
+        res.on('data', (chunk) => (body += chunk));
+        res.on('end', () => resolve({ status: res.statusCode, body }));
+      },
+    );
+    req.on('error', reject);
+    req.write('x'.repeat(40000));
+    req.end();
+  });
+  assert.equal(result.status, 413);
+  assert.deepEqual(JSON.parse(result.body), { success: false, message: 'Слишком большой запрос.' });
+});
+
+test('honeypot без formType → 200, MAX не вызван', async () => {
+  sent.length = 0;
+  const res = await post(main.base, JSON.stringify({ _honey: 'bot' }));
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).success, true);
+  assert.equal(sent.length, 0);
+});
+
+test('валидные event и certificate → 200, ровно один вызов MAX со своими строками', async () => {
+  sent.length = 0;
+  const event = {
+    formType: 'event', name: 'Пётр', contact: 'Телефон', phone: '89085403888',
+    format: 'Корпоратив', guests: '10', eventDate: '2027-12-05', place: 'Кафе', personalDataConsent: 'Да',
+  };
+  assert.equal((await post(main.base, JSON.stringify(event))).status, 200);
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].includes('Формат мероприятия: Корпоратив'));
+  assert.equal(sent[0].includes('Мастер-класс'), false);
+  const cert = {
+    formType: 'certificate', name: 'Анна', contact: 'Телефон', phone: '89085403888',
+    sum: '5000', personalDataConsent: 'Да',
+  };
+  assert.equal((await post(main.base, JSON.stringify(cert))).status, 200);
+  assert.equal(sent.length, 2);
+  assert.ok(sent[1].includes('Сумма сертификата: 5000'));
+  assert.equal(sent[1].includes('Формат мероприятия'), false);
+});
+
+test('неизвестная ошибка → 500 JSON без трейса и деталей', async () => {
+  sendImpl = async () => {
+    throw new Error('secret internal details');
+  };
+  const res = await post(main.base, JSON.stringify(BOOKING));
+  assert.equal(res.status, 500);
+  const body = await res.json();
+  assert.deepEqual(body, { success: false, message: 'Внутренняя ошибка. Позвоните в мастерскую.' });
+  assert.equal(JSON.stringify(body).includes('secret'), false);
+  assert.equal('stack' in body, false);
+  sendImpl = async () => {};
+});
+
+test('нет ключа stored; field только у 422', async () => {
+  const ok = await (await post(main.base, JSON.stringify(BOOKING))).json();
+  assert.equal('stored' in ok, false);
+  assert.equal('field' in ok, false);
+  const bad = await (await post(main.base, JSON.stringify({ ...BOOKING, name: '' }))).json();
+  assert.equal(bad.field, 'name');
+  sendImpl = async () => {
+    throw new MaxDeliveryError('delivery');
+  };
+  const fail = await (await post(main.base, JSON.stringify(BOOKING))).json();
+  assert.equal('stored' in fail, false);
+  assert.equal('field' in fail, false);
+  sendImpl = async () => {};
+});
+
+test('SITE_ORIGIN с trailing slash не ломает Origin', async () => {
+  const handler = createHandler({
+    config: directConfig({ NODE_ENV: 'production', SITE_ORIGIN: 'https://uyutengels.ru/' }),
+    maxClient: directMax,
+    logger,
+  });
+  const res = new MockRes();
+  await handler(mockReq({ body: JSON.stringify(BOOKING), headers: { origin: 'https://uyutengels.ru' } }), res);
+  assert.equal(res.statusCode, 200);
 });

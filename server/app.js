@@ -263,7 +263,6 @@ export function createHandler({ config, maxClient, logger = console, now = Date.
       }
       path = path.replace(/\/{2,}/g, '/');
       if (/[%\\\0]|\.\./.test(path)) return sendPlain(res, 404);
-      if (isDenied(path)) return sendPlain(res, 404);
 
       if (path === '/api/feedback') {
         if (req.method !== 'POST') {
@@ -289,8 +288,10 @@ export function createHandler({ config, maxClient, logger = console, now = Date.
         return sendJson(res, 404, { success: false, message: MSG.notFound });
       }
 
-      // Статика: только GET/HEAD, остальные — 405 до sirv.
+      // Не-API: сначала метод (405, файл не отдавать), затем deny-list (404),
+      // затем статика.
       if (req.method !== 'GET' && req.method !== 'HEAD') return sendPlain(res, 405);
+      if (isDenied(path)) return sendPlain(res, 404);
       await new Promise((resolve, reject) => {
         res.once('finish', resolve);
         res.once('close', resolve);

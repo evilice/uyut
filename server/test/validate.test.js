@@ -236,8 +236,61 @@ test('readField: типы, trim, длина в кодпоинтах', () => {
   assert.equal(readField({ x: null }, 'x', 'name', 80), '');
   assert.equal(readField({ x: undefined }, 'x', 'name', 80), '');
   assert.equal(readField({ x: {} }, 'x', 'name', 80), '');
+  assert.equal(readField({ x: [] }, 'x', 'name', 80), '');
   assert.equal(readField({ x: Infinity }, 'x', 'name', 80), '');
   assert.equal(readField({ x: '  текст  ' }, 'x', 'name', 80), 'текст');
   assert.equal(readField({ x: 'a\r\nb\rc' }, 'x', 'comment', 80, { multiline: true }), 'a\nb\nc');
   assert.throws(() => readField({ x: 'я'.repeat(81) }, 'x', 'name', 80), ValidationError);
+});
+
+test('границы длины: phone 25/26, comment 1500/1501, place 200/201, workshop 120/121', () => {
+  const phone25 = `89085403888${' x'.repeat(7)}`; // 25 символов, 11 цифр
+  assert.equal(phone25.length, 25);
+  assert.equal(validate({ ...booking(), phone: phone25 }).phone, '+7 (908) 540-38-88');
+  expect422({ ...booking(), phone: `${phone25}y` }, 'phone', 'Поле «Телефон» слишком длинное.');
+  assert.equal(validate({ ...booking(), comment: 'я'.repeat(1500) }).comment.length, 1500);
+  const event = {
+    formType: 'event', name: 'Анна', phone: '89085403888', personalDataConsent: 'Да', format: 'Корпоратив',
+  };
+  assert.equal(validate({ ...event, place: 'я'.repeat(200) }).place.length, 200);
+  assert.equal(validate({ ...booking(), workshop: 'я'.repeat(120) }).workshop.length, 120);
+});
+
+test('границы цифр телефона: 9/10/11/15/16', () => {
+  expect422({ ...booking(), phone: '123456789' }, 'phone', 'Укажите корректный номер телефона.');
+  assert.equal(validate({ ...booking(), phone: '1234567890' }).phone, '1234567890');
+  assert.equal(validate({ ...booking(), phone: '89085403888' }).phone, '+7 (908) 540-38-88');
+  assert.equal(validate({ ...booking(), phone: '123456789012345' }).phone, '123456789012345');
+  expect422({ ...booking(), phone: '1234567890123456' }, 'phone', 'Укажите корректный номер телефона.');
+});
+
+test('границы sum: 100/500/550/2000/100000/100001', () => {
+  const cert = { formType: 'certificate', name: 'Анна', phone: '89085403888', personalDataConsent: 'Да' };
+  const msg = 'Укажите сумму сертификата от 500 до 100 000 ₽ (шаг 100 ₽).';
+  expect422({ ...cert, sum: '100' }, 'sum', msg);
+  assert.equal(validate({ ...cert, sum: '500' }).sum, '500');
+  expect422({ ...cert, sum: '550' }, 'sum', msg);
+  assert.equal(validate({ ...cert, sum: '2000' }).sum, '2000');
+  assert.equal(validate({ ...cert, sum: '100000' }).sum, '100000');
+  expect422({ ...cert, sum: '100001' }, 'sum', msg);
+});
+
+test('contact: все четыре варианта принимаются', () => {
+  for (const contact of ['Телефон', 'Telegram', 'MAX']) {
+    assert.equal(validate({ ...booking(), contact }).contact, contact);
+  }
+  assert.equal(validate({ ...booking(), contact: 'E-mail', email: 'a@b.c' }).contact, 'E-mail');
+});
+
+test('eventDate: завтра допустимо, вчера — нет', () => {
+  const event = {
+    formType: 'event', name: 'Анна', phone: '89085403888', personalDataConsent: 'Да', format: 'Корпоратив',
+  };
+  assert.equal(validate({ ...event, eventDate: '2026-11-30' }).eventDate, '2026-11-30');
+  expect422({ ...event, eventDate: '2026-11-28' }, 'eventDate', 'Дата не может быть в прошлом.');
+});
+
+test('readField: emoji считаются кодпоинтами, не байтами', () => {
+  assert.equal(readField({ x: '😀'.repeat(80) }, 'x', 'name', 80), '😀'.repeat(80));
+  assert.throws(() => readField({ x: '😀'.repeat(81) }, 'x', 'name', 80), ValidationError);
 });

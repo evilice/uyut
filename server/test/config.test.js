@@ -1,6 +1,9 @@
-// Проверки конфигурации B2: значения по умолчанию, диапазоны, секреты, int64.
+// Проверки конфигурации B2/B8: значения по умолчанию, диапазоны, секреты, int64.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../config.js';
 
 const MAX_ENV = { MAX_BOT_TOKEN: 'test-token', MAX_CHAT_ID: '-123456789012345' };
@@ -141,4 +144,24 @@ test('TRUST_PROXY: только точное "1"', () => {
   assert.equal(loadConfig({ TRUST_PROXY: '1' }).trustProxy, true);
   assert.equal(loadConfig({ TRUST_PROXY: '0' }).trustProxy, false);
   assert.equal(loadConfig({ TRUST_PROXY: 'true' }).trustProxy, false);
+});
+
+test('.env.example не выглядит рабочим: maxConfigured === false', () => {
+  const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.env.example');
+  const env = {};
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    env[trimmed.slice(0, eq)] = trimmed.slice(eq + 1);
+  }
+  const cfg = loadConfig(env);
+  assert.equal(cfg.maxConfigured, false);
+  assert.equal(cfg.maxToken, '');
+  assert.equal(cfg.maxChatId, '');
+});
+
+test('MAX_MIN_INTERVAL_MS=100/500 → ошибка (минимум 600)', () => {
+  assert.throws(() => loadConfig({ MAX_MIN_INTERVAL_MS: '100' }), /MAX_MIN_INTERVAL_MS/);
+  assert.throws(() => loadConfig({ MAX_MIN_INTERVAL_MS: '500' }), /MAX_MIN_INTERVAL_MS/);
 });

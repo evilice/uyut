@@ -55,7 +55,7 @@ test('200 → успех; 200 success:false → MaxDeliveryError', async () => {
   await assert.rejects(bad.send('текст'), (err) => err instanceof MaxDeliveryError && err.code === 'chat_not_found');
 });
 
-test('коды: 401 → NotConfigured; 400 payload; 403/404 access; 429/5xx delivery', async () => {
+test('коды: 401 → NotConfigured; 400 payload; 403/404 access; 429/5xx delivery; тело прочитано всегда', async () => {
   const cases = [
     [401, MaxNotConfiguredError, undefined],
     [400, MaxDeliveryError, 'payload'],
@@ -67,8 +67,15 @@ test('коды: 401 → NotConfigured; 400 payload; 403/404 access; 429/5xx deli
     [503, MaxDeliveryError, 'delivery'],
   ];
   for (const [status, Type, code] of cases) {
+    let bodyRead = false;
     const client = createMaxClient(config(), {
-      fetchImpl: async () => new Response('{}', { status }),
+      fetchImpl: async () => ({
+        status,
+        text: async () => {
+          bodyRead = true;
+          return '{}';
+        },
+      }),
       sleep: noSleep,
     });
     await assert.rejects(
@@ -76,6 +83,7 @@ test('коды: 401 → NotConfigured; 400 payload; 403/404 access; 429/5xx deli
       (err) => err instanceof Type && (code === undefined || err.code === code),
       `status ${status}`,
     );
+    assert.equal(bodyRead, true, `тело должно читаться при ${status}`);
   }
 });
 
@@ -115,7 +123,7 @@ test('таймаут: abort → delivery, таймер очищен', async (t) 
   const realClear = globalThis.clearTimeout;
   t.mock.method(globalThis, 'setTimeout', (fn, ms) => {
     const id = realSet(fn, ms);
-    if (ms === 30) created.add(id);
+    if (ms === 20) created.add(id);
     return id;
   });
   t.mock.method(globalThis, 'clearTimeout', (id) => {
@@ -126,11 +134,11 @@ test('таймаут: abort → delivery, таймер очищен', async (t) 
     fetchImpl: (url, init) =>
       new Promise((resolve, reject) => {
         init.signal.addEventListener('abort', () => {
-          reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+          reject(new DOMException('Aborted', 'AbortError'));
         });
       }),
     sleep: noSleep,
-    timeoutMs: 30,
+    timeoutMs: 20,
   });
   await assert.rejects(client.send('текст'), (err) => err instanceof MaxDeliveryError && err.code === 'delivery');
   assert.ok(created.size >= 1);
