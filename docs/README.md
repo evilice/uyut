@@ -2,9 +2,9 @@
 
 Статический лендинг мастерской творчества «УЮТ» (Энгельс, ул. Маяковского, 47а):
 `index.html` + юридические страницы, изображения в `assets/`, конфиг Apache
-`.htaccess`. Серверная часть — в `server/`: сейчас там только legacy PHP-шлюз
-`server/legacy/send.php` / `mail-settings.php`, по плану его заменяет Node.js +
-MAX Bot API.
+`.htaccess`. Серверная часть — в `server/`: каркас Node.js (статика + API,
+задачи B1–B2 готовы), конвейер заявок и MAX-клиент — B3–B6. Legacy PHP-шлюз
+`server/legacy/send.php` / `mail-settings.php` остаётся до cutover (B9).
 
 Каталоги `server/`, `docs/` и `tools/` закрыты от веба через собственные
 `.htaccess` (`Require all denied`). На хостинг `docs/` и `tools/` можно не
@@ -51,6 +51,21 @@ python3 tools/build-og-image.py         # после замены фото вх�
 После правки `styles.css` / `main.js` / `images.js` поднять `?v=` в `index.html`.
 Сейчас: `styles.css` = 15, `main.js` = 15, `images.js` = 1; `catalog.js?v=` генератор
 обновляет сам. Без этого годовой `immutable`-кэш держит старые файлы.
+
+## Node-сервер (каркас B1–B2)
+
+`npm ci`, `npm start` — статика и API на `PORT` (по умолчанию 3000, bind
+127.0.0.1); `npm test` — тесты сервера (`node:test`, Node 20+). Без настроенного
+MAX `POST /api/feedback` отвечает `503`; конвейер заявки, MAX-клиент и команды
+`max:check` / `max:chat-id` / `max:send-test` реализуются в B3–B6.
+
+- Конфигурация — только env, образец в `.env.example`. Секреты
+  `MAX_BOT_TOKEN` / `MAX_CHAT_ID` — только `.env` (права 600) или systemd
+  `EnvironmentFile`, **в git не коммитить**; в логи целиком не писать.
+- `platform-api2.max.ru` подписан CA Минцифры: на хосте собрать PEM
+  (root + sub CA с gu-st.ru) в `/etc/uyut/certs/russian_trusted.pem` и задать
+  `NODE_EXTRA_CA_CERTS`; отключать проверку TLS запрещено. Процедура целиком —
+  в `docs/forms-plan-tasks/B2.md`, развёртывание — B9.
 
 ## Проверки
 
