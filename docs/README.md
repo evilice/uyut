@@ -107,9 +107,9 @@ node tools/tests/test-mobile-menu.mjs
   `.htaccess`, с веба он недоступен, поэтому до миграции заявки не принимаются.
   Целевая схема — Node.js + MAX Bot API, канал руководителя; см.
   `docs/forms-plan.md` (B1–B9). До cutover нужны токен бота, `MAX_CHAT_ID`,
-  приватный канал, сертификат Минцифры и подтверждение владельцем формулировок
-  `privacy.html`/`consent.html` (F11). SMTP/SPF/DKIM/DMARC больше не
-  используются.
+  приватный канал и сертификат Минцифры. Формулировки
+  `privacy.html`/`consent.html` подтверждены владельцем (F11, 2026-11-29).
+  SMTP/SPF/DKIM/DMARC больше не используются.
 - **JSON-LD.** `openingHours`, `geo` и `aggregateRating` не размечены: их значений
   нет в разметке. Выдумывать данные нельзя — нужны ответы владельца.
 - **Хостинг.** После заливки проверить `curl -I` для `favicon.ico`, `robots.txt`,
