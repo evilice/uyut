@@ -31,6 +31,7 @@ BLOCK_RE = re.compile(re.escape(START) + r".*?" + re.escape(END), re.S)
 VERSION_RE = re.compile(r"(assets/js/catalog\.js\?v=)[0-9a-f]+")
 
 REQUIRED = ("title", "age", "duration", "price", "category", "description", "steps", "result", "image")
+SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
 def fail(message):
@@ -72,8 +73,14 @@ def validate(data, manifest):
         fail("categories должен быть непустым объектом")
     categories = data["categories"]
     for key, label in categories.items():
-        if not key or not isinstance(label, str) or not label.strip():
+        if not isinstance(key, str) or not SLUG_RE.fullmatch(key):
+            fail(f"некорректный ключ категории (нужен slug без пробелов и кавычек): {key!r}")
+        if key == "all":
+            fail("ключ 'all' зарезервирован для кнопки «Все»")
+        if not isinstance(label, str) or not label.strip():
             fail(f"некорректная подпись категории: {key!r}")
+    if "newyear" not in categories:
+        fail("в categories нет обязательной категории 'newyear'")
 
     workshops = data.get("workshops")
     if not isinstance(workshops, list) or not workshops:
@@ -86,9 +93,9 @@ def validate(data, manifest):
             fail(f"запись {n}: нет полей {missing}")
         if w["category"] not in categories:
             fail(f"запись {n}: неизвестная категория {w['category']!r}")
-        cats = w.get("categories", [w["category"]])
-        if not isinstance(cats, list) or not cats or not all(c in categories for c in cats):
-            fail(f"запись {n}: categories должен быть непустым массивом известных категорий")
+        cats = w.get("categories") or [w["category"]]
+        if not isinstance(cats, list) or not all(c in categories for c in cats):
+            fail(f"запись {n}: categories должен быть массивом известных категорий")
         if w["category"] not in cats:
             fail(f"запись {n}: categories должен содержать основной category")
         if not isinstance(w["price"], int) or w["price"] < 0:
