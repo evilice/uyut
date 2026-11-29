@@ -33,7 +33,7 @@ python3 tools/build-catalog.py           # карточки из workshops.json 
 python3 tools/build-adapted-images.py --source-dir ~/Downloads --only guests
 ```
 
-`build-catalog.py` обязателен: он рендерит 21 статическую карточку и `assets/js/catalog.js`
+`build-catalog.py` обязателен: он рендерит статические карточки и `assets/js/catalog.js`
 из `assets/data/workshops.json`, а затем сам запускает `wire-adapted-images.py`, чтобы
 карточки получили `<picture>`. Отдельный `wire` после него не нужен.
 
@@ -53,8 +53,10 @@ python3 tools/build-adapted-images.py --source-dir ~/Downloads --only guests
   ставит только JS; в серверном HTML у всех кнопок `aria-pressed="false"`.
 - Пустой результат показывает `#workEmpty`; в серверной разметке заглушка скрыта,
   без JS панель фильтра тоже скрыта, а все карточки видимы.
-- Сборка проверяет инварианты: один `#cards`, один `.workshop-grid`, порядок кнопок,
-  соответствие ключей тегам и отсутствие активной кнопки на сервере.
+- Сборка проверяет инварианты: один `#cards`, `.workshop-grid`, `#workFilters`,
+  `#workEmpty` и `#workFilterStatus`, скрытые панель и заглушка, порядок кнопок,
+  соответствие ключей тегам, существование кнопки для `data-default-filter` и
+  отсутствие активной кнопки на сервере.
 
 Когда появятся новогодние карточки, дефолт переключается так: в
 `tools/build-catalog.py` заменить `DEFAULT_FILTER = "all"` на `"newyear"`,
