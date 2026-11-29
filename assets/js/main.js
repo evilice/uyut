@@ -205,6 +205,16 @@ function clearFieldError(e){
 }
 form.addEventListener('input',clearFieldError);
 form.addEventListener('change',clearFieldError);
+// Форматируем только по blur: маска во время ввода мешает редактированию.
+function normalizePhone(){
+ const phone=form.elements.phone;
+ const digits=phone.value.replace(/\D/g,'');
+ if(digits.length===10||(digits.length===11&&/^[78]/.test(digits))){
+  const rest=digits.slice(-10);
+  phone.value=`+7 (${rest.slice(0,3)}) ${rest.slice(3,6)}-${rest.slice(6,8)}-${rest.slice(8,10)}`;
+ }
+}
+form.elements.phone.addEventListener('blur',normalizePhone);
 
 // Полноэкранный просмотр фотографий гостей.
 (() => {

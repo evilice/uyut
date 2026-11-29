@@ -90,6 +90,37 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
     return {booking:await send('booking'),event:await send('event'),certificate:await send('certificate')};
   })()`);
 
+  const fields = await evaluate(`(()=>{
+    const f=document.getElementById('modalForm');
+    f.reset();
+    openForm('booking');
+    const booking={people:f.elements.people.value,dateMin:f.elements.date.min};
+    openForm('event');
+    const event={guests:f.elements.guests.value,eventDateMin:f.elements.eventDate.min,format:f.elements.format.value};
+    openForm('certificate');
+    return {booking,event,sum:f.elements.sum.value,commentMax:f.elements.comment.maxLength};
+  })()`);
+
+  const phones = await evaluate(`(()=>{
+    openForm('booking');
+    const p=document.getElementById('modalForm').elements.phone, cases=[];
+    const test=(value,blur=true)=>{
+      p.value=value;
+      p.dispatchEvent(new Event('input',{bubbles:true}));
+      const input=p.value;
+      if(blur)p.dispatchEvent(new Event('blur'));
+      cases.push({value,input,after:p.value});
+    };
+    test('8 908 540-38-88');
+    test('9085403888');
+    test('79085403888');
+    test('+7 (908) 540-38-88');
+    test('+1 202 555 0147');
+    test('12345');
+    test('89085403888',false);
+    return cases;
+  })()`);
+
   const fieldError = await evaluate(`(async()=>{
     openForm('booking','Гончарный круг');
     const f=document.getElementById('modalForm'), e=f.elements;
@@ -195,7 +226,7 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
   const stored = await scenario(evaluate, sleep,
     `async () => ({ok:true, status:200, json: async () => ({success:true, stored:true})})`,
     'лишний stored');
-  return { payloads, fieldError, race, timeout, ok, bad, offline, stored, newErrors: errors.slice(before) };
+  return { payloads, fields, phones, fieldError, race, timeout, ok, bad, offline, stored, newErrors: errors.slice(before) };
 });
 
 const bookingKeys = ['formType','_honey','name','phone','email','contact','workshop','people','date','comment','personalDataConsent'].sort();
@@ -206,6 +237,12 @@ check('payload booking: ровно поля контракта', same(Object.key
 check('payload event: без полей booking/certificate', same(Object.keys(out.payloads.event).sort(), eventKeys), Object.keys(out.payloads.event).sort());
 check('payload certificate: без полей booking/event', same(Object.keys(out.payloads.certificate).sort(), certKeys), Object.keys(out.payloads.certificate).sort());
 check('payload: нет служебных ключей и чужих значений', !('Тип заявки' in out.payloads.booking) && !('Согласие на обработку персональных данных' in out.payloads.booking) && out.payloads.event.format === 'Корпоратив' && out.payloads.certificate.sum === '2000');
+check('F5: значения по умолчанию не подставляются', out.fields.booking.people === '' && out.fields.event.guests === '' && out.fields.event.format === '' && out.fields.sum === '' && out.fields.commentMax === 1500, out.fields);
+check('F5: min дат заполнен', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(out.fields.booking.dateMin) && /^\d{4}-\d{2}-\d{2}$/.test(out.fields.event.eventDateMin), out.fields);
+const ruPhone = '+7 (908) 540-38-88';
+check('F5: телефон нормализуется на blur', out.phones.slice(0,4).every(x => x.after === ruPhone), out.phones);
+check('F5: международный и короткий не трогаем', out.phones[4].after === '+1 202 555 0147' && out.phones[5].after === '12345', out.phones);
+check('F5: во время ввода не форматируем', out.phones[6].input === '89085403888' && out.phones[6].after === '89085403888', out.phones[6]);
 check('422: текст сервера, фокус и aria на поле', out.fieldError.first.text === 'Укажите корректный номер телефона.' && out.fieldError.first.role === 'alert' && out.fieldError.first.focus === 'phone' && out.fieldError.first.invalid === 'true' && out.fieldError.first.described === 'formError', out.fieldError.first);
 check('новая 422 снимает aria со старого поля', out.fieldError.second.text === 'Укажите имя.' && out.fieldError.second.phoneInvalid === null && out.fieldError.second.phoneDescribed === null && out.fieldError.second.nameInvalid === 'true' && out.fieldError.second.nameDescribed === 'formError', out.fieldError.second);
 check('запоздалый успех не стирает новый черновик', raceOk(out.race.success), out.race.success);
