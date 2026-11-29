@@ -20,6 +20,25 @@ node tools/tests/test-nojs.mjs          # JS полностью отключён
 node tools/tests/test-mobile-menu.mjs   # мобильное меню: sticky-шапка и видимость при прокрутке
 ```
 
+## Временный мок API
+
+Пока Node-сервер не готов (B1–B3), форму можно проверить через dev-мок:
+он отдаёт статику и `POST /api/feedback`, в веб не попадает (`tools/` закрыт).
+Удалить после подключения реального API.
+
+```bash
+PORT=8898 python3 tools/mock-feedback.py
+```
+
+Режим ответа задаётся query-параметром `action` формы (через консоль браузера):
+
+```js
+document.getElementById('modalForm').action = '/api/feedback?mock=422';
+// mock=429 | 503 | timeout; без параметра — успех
+```
+
+Запросы проверяются с `CDP_URL=http://127.0.0.1:8898/index.html`.
+
 ## Матрица стилей (пункт 7)
 
 Сравнение CSS «до/после» по вычисленным стилям всех элементов на 41 ширине —

@@ -116,20 +116,35 @@ document.addEventListener('click',e=>{
  if(e.target.matches('.detail'))openDetail(+e.target.dataset.i);
  if(e.target.matches('[data-detail-close]'))closeDetail();
 });
-// Отправка заявок через почтовый шлюз. Успех показывается только после ответа сервиса.
+// Отправка заявок. Успех показывается только после ответа сервиса.
 form.addEventListener('submit', async e=>{
- e.preventDefault();if(!form.reportValidity())return;
- formError.hidden=true;
+ e.preventDefault();
+ const phone=form.elements.phone;
+ const digits=phone.value.replace(/\D/g,'');
+ if(digits.length<10||digits.length>15){
+  phone.setCustomValidity('Укажите корректный номер телефона.');
+  phone.reportValidity();
+  phone.focus();
+  return;
+ }
+ phone.setCustomValidity('');
+ formError.hidden=true;formError.textContent='';
  const submit=document.getElementById('submitRequest'), success=document.getElementById('success');
- const type=document.getElementById('formType').value||'Заявка с сайта', data=new FormData(form);
- data.set('Тип заявки',type);data.set('Согласие на обработку персональных данных','Получено; обязательный чекбокс отмечен');
+ const payload=Object.fromEntries(new FormData(form).entries());
+ form.setAttribute('aria-busy','true');
  submit.disabled=true;submit.textContent='Отправляем…';
  let result={};
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),25000);
  try{
-  const response=await fetch(form.action,{method:'POST',body:JSON.stringify(Object.fromEntries(data.entries())),headers:{'Content-Type':'application/json','Accept':'application/json'}});
+  const response=await fetch(form.action,{method:'POST',body:JSON.stringify(payload),headers:{'Content-Type':'application/json','Accept':'application/json'},signal:controller.signal});
   try{result=await response.json();}catch(_){}
   if(!result||typeof result!=='object')result={};
   if(!response.ok||result.success!==true)throw new Error('Сервис не подтвердил отправку');
+  form.reset();
+  form.elements.formType.value='';
+  form.elements.workshop.value='';
+  submit.disabled=false;
   form.classList.add('hidden');
   success.querySelector('h3').textContent='Заявка отправлена';
   success.querySelector('p').textContent='Спасибо! Свяжемся с вами по указанным контактам.';
@@ -138,10 +153,14 @@ form.addEventListener('submit', async e=>{
   success.focus();
  }catch(err){
   const serverMessage=typeof result.message==='string'&&result.message.trim()?result.message:'';
-  const message=err?.name==='AbortError'?`Сервер не ответил вовремя. Попробуйте ещё раз или позвоните: ${phoneText}.`:serverMessage||`Заявка не отправлена. Проверьте подключение и попробуйте ещё раз. Если ошибка повторится, позвоните: ${phoneText}.`;
+  const timeout=err?.name==='AbortError'||controller.signal.aborted;
+  const message=timeout?`Сервер не ответил вовремя. Попробуйте ещё раз или позвоните: ${phoneText}.`:serverMessage||`Заявка не отправлена. Проверьте подключение и попробуйте ещё раз. Если ошибка повторится, позвоните: ${phoneText}.`;
   submit.disabled=false;
   submit.innerHTML='Повторить отправку <b aria-hidden="true">↻</b>';
   showFormError(message,typeof result.field==='string'?result.field:'');
+ }finally{
+  clearTimeout(timer);
+  form.removeAttribute('aria-busy');
  }
 });
 
@@ -170,6 +189,7 @@ try{
 form.addEventListener('invalid',e=>{if(e.target.matches('input,select,textarea'))e.target.setAttribute('aria-invalid','true')},true);
 function clearFieldError(e){
  if(!e.target.matches('input,select,textarea'))return;
+ if(e.target===form.elements.phone)e.target.setCustomValidity('');
  e.target.removeAttribute('aria-invalid');
  if(e.target.getAttribute('aria-describedby')==='formError')e.target.removeAttribute('aria-describedby');
  formError.hidden=true;
