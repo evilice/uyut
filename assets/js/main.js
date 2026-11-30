@@ -51,32 +51,109 @@ const MODE_FIELDSETS = {
   certificate: document.getElementById('certFields'),
 };
 const formError = document.getElementById('formError');
+const bookingDateInput = document.getElementById('bookingDateInput');
+const bookingTime = document.getElementById('bookingTime');
+const bookingDate = document.getElementById('bookingDate');
+const bookingDateWrap = bookingDateInput?.closest('.date-input-wrap');
 const CONTACT_EMAIL = 'E-mail';
 const phoneText = document.querySelector('.contact-phone')?.textContent.trim() || '+7 (908) 540-38-88';
 let submitId = 0;
 // Та же таймзона, что и на сервере: иначе клиентский min разъедется с 422.
-function updateDateMins() {
+function nowInSaratov() {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Saratov', year: 'numeric', month: '2-digit',
     day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).formatToParts(new Date());
   const get = type => parts.find(p => p.type === type)?.value || '00';
-  const ymd = `${get('year')}-${get('month')}-${get('day')}`;
-  const hm = `${get('hour')}:${get('minute')}`;
-  document.querySelector('[name="date"]').min = `${ymd}T${hm}`;
-  document.querySelector('[name="eventDate"]').min = ymd;
+  return {
+    ymd: `${get('year')}-${get('month')}-${get('day')}`,
+    hm: `${get('hour')}:${get('minute')}`,
+  };
+}
+function toggleDatePlaceholder() {
+  if (!bookingDateWrap || !bookingDateInput) return;
+  bookingDateWrap.classList.toggle('has-value', bookingDateInput.value !== '');
+}
+function syncBookingDate() {
+  if (!bookingDateInput || !bookingTime || !bookingDate) return;
+  bookingDate.value = bookingDateInput.value && bookingTime.value
+    ? `${bookingDateInput.value}T${bookingTime.value}`
+    : '';
+  toggleDatePlaceholder();
+}
+// Единый валидатор пары: снимает старые ошибки с обоих контролов и заново
+// проверяет полноту, min и «сегодня + уже прошедший слот». Возвращает false,
+// если сообщение выставлено.
+function validateBookingDateTime({ report = false } = {}) {
+  if (!bookingDateInput || !bookingTime || !bookingDate) return true;
+  bookingDateInput.setCustomValidity('');
+  bookingTime.setCustomValidity('');
+  const date = bookingDateInput.value;
+  const time = bookingTime.value;
+  let target = null;
+  let message = '';
+  if (date || time) {
+    if (!date) {
+      target = bookingTime;
+      message = 'Укажите дату.';
+    } else if (!time) {
+      target = bookingTime;
+      message = 'Укажите время.';
+    } else if (bookingDateInput.min && date < bookingDateInput.min) {
+      target = bookingDateInput;
+      message = 'Дата и время не могут быть в прошлом.';
+    } else {
+      const now = nowInSaratov();
+      if (`${date}T${time}` < `${now.ymd}T${now.hm}`) {
+        target = bookingTime;
+        message = 'Дата и время не могут быть в прошлом.';
+      }
+    }
+  }
+  if (!target) return true;
+  target.setCustomValidity(message);
+  if (report) {
+    target.reportValidity();
+    target.focus();
+  }
+  return false;
+}
+function ensurePeopleMin() {
+  const people = form.elements.people;
+  if (!people) return;
+  if (people.value === '' || Number(people.value) < 1) people.value = '1';
+  people.setCustomValidity('');
+}
+function updateDateMins() {
+  const { ymd } = nowInSaratov();
+  if (bookingDateInput) bookingDateInput.min = ymd;
+  const eventDate = document.querySelector('[name="eventDate"]');
+  if (eventDate) eventDate.min = ymd;
+  validateBookingDateTime();
+}
+// aria-describedby может содержать несколько токенов (подсказка поля + ошибка),
+// поэтому ошибку добавляем и убираем точечно, не затирая остальные значения.
+function addDescribedBy(el, token) {
+  const ids = new Set((el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+  ids.add(token);
+  el.setAttribute('aria-describedby', [...ids].join(' '));
+}
+function removeDescribedBy(el, token) {
+  const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== token);
+  if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+  else el.removeAttribute('aria-describedby');
 }
 function clearFormError() {
   formError.hidden = true;
   formError.textContent = '';
   form.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
-  form.querySelectorAll('[aria-describedby="formError"]').forEach(el => el.removeAttribute('aria-describedby'));
+  form.querySelectorAll('[aria-describedby]').forEach(el => removeDescribedBy(el, 'formError'));
 }
 function openForm(type, workshop = '') {
   const mode = Object.hasOwn(FORM_MODES, type) ? type : 'booking';
   submitId += 1;
-  document.body.classList.add('lock');
   if (!modal.open) modal.showModal();
+  syncScrollLock();
   focusDialog(modal);
   document.getElementById('formType').value = mode;
   if (mode === 'booking') {
@@ -88,6 +165,7 @@ function openForm(type, workshop = '') {
     fieldset.hidden = name !== mode;
   });
   syncContactFields();
+  ensurePeopleMin();
   document.getElementById('modalKicker').textContent = FORM_MODES[mode].kicker;
   document.getElementById('modalTitle').textContent = FORM_MODES[mode].title;
   document.getElementById('modalDesc').textContent = FORM_MODES[mode].desc;
@@ -100,18 +178,21 @@ function openForm(type, workshop = '') {
   form.removeAttribute('aria-busy');
   submit.removeAttribute('aria-busy');
   form.elements.phone.setCustomValidity('');
+  syncBookingDate();
   updateDateMins();
 }
 function showFormError(message, field) {
   clearFormError();
   formError.textContent = message;
   formError.hidden = false;
-  const el = field ? form.elements.namedItem(field) : null;
+  // date живёт в скрытом input, фокус и aria ставим на видимое поле даты.
+  const FIELD_TARGETS = { date: bookingDateInput };
+  const el = field ? (FIELD_TARGETS[field] || form.elements.namedItem(field)) : null;
   const usable = el && typeof el.focus === 'function' && el.type !== 'hidden' &&
     !el.disabled && !el.closest('fieldset[disabled]');
   if (usable) {
     el.setAttribute('aria-invalid', 'true');
-    el.setAttribute('aria-describedby', 'formError');
+    addDescribedBy(el, 'formError');
     el.focus();
     el.scrollIntoView({ block: 'center' });
     return;
@@ -119,7 +200,7 @@ function showFormError(message, field) {
   // Скрытые/выключенные поля (например, formType) не могут принять фокус.
   formError.focus();
 }
-function closeModal(){if(modal.open)modal.close()}
+function closeModal(){if(modal.open)modal.close();syncScrollLock()}
 const detail=document.getElementById('detailModal');
 function setDetailMeta(w){
  const meta=document.getElementById('detailMeta');
@@ -130,14 +211,25 @@ function setDetailMeta(w){
  price.textContent=`${from}${to} ₽`;
  meta.append(price);
 }
-function openDetail(i){const w=workshops[i];if(!w)return;document.body.classList.add('lock');if(!detail.open)detail.showModal();focusDialog(detail);document.getElementById('detailTitle').textContent=w.title;setDetailMeta(w);document.getElementById('detailShort').textContent=w.description;document.getElementById('detailSteps').replaceChildren(...w.steps.map(x=>{const li=document.createElement('li');li.textContent=x;return li}));document.getElementById('detailResult').textContent=w.result;document.getElementById('detailVisual').innerHTML=adaptedPicture(w.image,w.title,IMG_SIZES_DETAIL,true);document.getElementById('detailBook').onclick=()=>{closeDetail();openForm('booking',w.title)}}
-function closeDetail(){if(detail.open)detail.close()}
+function openDetail(i){const w=workshops[i];if(!w)return;if(!detail.open)detail.showModal();syncScrollLock();focusDialog(detail);document.getElementById('detailTitle').textContent=w.title;setDetailMeta(w);document.getElementById('detailShort').textContent=w.description;document.getElementById('detailSteps').replaceChildren(...w.steps.map(x=>{const li=document.createElement('li');li.textContent=x;return li}));document.getElementById('detailResult').textContent=w.result;document.getElementById('detailVisual').innerHTML=adaptedPicture(w.image,w.title,IMG_SIZES_DETAIL,true);document.getElementById('detailBook').onclick=()=>{closeDetail();openForm('booking',w.title)}}
+function closeDetail(){if(detail.open)detail.close();syncScrollLock()}
 // Esc и showModal закрывают диалог сами, минуя наши функции. Блокировку прокрутки
 // пересчитываем по факту «открыт ли хоть один диалог», иначе переход
 // «описание -> запись» снимал бы lock, когда вторая модалка уже открыта.
-// Меню — выпадающее, а не модальное: body.lock ломает sticky-шапку на мобильных,
-// поэтому блокировка считается только по диалогам.
-function syncScrollLock(){document.body.classList.toggle('lock',modal.open||detail.open)}
+// Меню — выпадающее, а не модальное: блокировка считается только по диалогам.
+// html — скролл-контейнер окна (html{overflow-y:scroll}), поэтому body.lock
+// недостаточно: блокируем сам html и компенсируем исчезающий скроллбар.
+let scrollLocked = false;
+function syncScrollLock(){
+ const locked = modal.open || detail.open;
+ if (locked && !scrollLocked) {
+  const width = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+  document.documentElement.style.setProperty('--scrollbar-compensation', `${width}px`);
+ }
+ document.documentElement.classList.toggle('lock', locked);
+ document.body.classList.toggle('lock', locked);
+ scrollLocked = locked;
+}
 // Браузер при showModal() ставит фокус на первый скроллируемый внутренний блок
 // (.modal-card), из-за чего скринридер не объявляет заголовок диалога.
 function focusDialog(d){(d.querySelector('[autofocus]')||d).focus({preventScroll:true})}
@@ -193,6 +285,9 @@ try{
 form.addEventListener('submit', async e=>{
  e.preventDefault();
  clearFormError();
+ updateDateMins();
+ if(!validateBookingDateTime({report:true})) return;
+ syncBookingDate();
  const phone=form.elements.phone;
  if(form.elements.contact.value!==CONTACT_EMAIL){
   const digits=phone.value.replace(/\D/g,'');
@@ -222,6 +317,9 @@ form.addEventListener('submit', async e=>{
   form.elements.formType.value='';
   form.elements.workshop.value='';
   syncContactFields();
+  ensurePeopleMin();
+  syncBookingDate();
+  updateDateMins();
   submit.disabled=false;
   form.classList.add('hidden');
   success.classList.remove('hidden');
@@ -267,11 +365,22 @@ function clearFieldError(e){
  if(!e.target.matches('input,select,textarea'))return;
  if(e.target===form.elements.phone)e.target.setCustomValidity('');
  e.target.removeAttribute('aria-invalid');
- if(e.target.getAttribute('aria-describedby')==='formError')e.target.removeAttribute('aria-describedby');
+ removeDescribedBy(e.target,'formError');
  formError.hidden=true;
 }
 form.addEventListener('input',clearFieldError);
 form.addEventListener('change',clearFieldError);
+function syncDateFields(){syncBookingDate();validateBookingDateTime()}
+[bookingDateInput,bookingTime].forEach(el=>{
+ if(!el)return;
+ el.addEventListener('input',syncDateFields);
+ el.addEventListener('change',syncDateFields);
+});
+// Нативный date при частичном ручном вводе может дать badInput с сообщением
+// на языке браузера; заменяем его на русское, не трогая rangeUnderflow.
+bookingDateInput?.addEventListener('invalid',()=>{
+ if(bookingDateInput.validity.badInput)bookingDateInput.setCustomValidity('Укажите корректную дату и время.');
+});
 // Live-маска телефона +7(XXX)XXX-XX-XX (решение владельца: строгая RU).
 // Литералы появляются только вместе с цифрами следующей группы, поэтому
 // Backspace не застревает на скобках/дефисах. Ведущие 7/8 — код страны,
@@ -292,7 +401,7 @@ function syncContactFields(){
  [phone,email].forEach(el=>{
   if(!el.disabled)return;
   el.removeAttribute('aria-invalid');
-  if(el.getAttribute('aria-describedby')==='formError')el.removeAttribute('aria-describedby');
+  removeDescribedBy(el,'formError');
  });
 }
 contact.addEventListener('change',syncContactFields);

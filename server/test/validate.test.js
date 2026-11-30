@@ -115,17 +115,18 @@ test('isEmail', () => {
   assert.equal(isEmail(''), false);
 });
 
-test('people: только booking, целое 1–50', () => {
+test('people: только booking, целое 1–50, пусто → 1', () => {
   expect422({ ...booking(), people: '0' }, 'people', 'Укажите количество участников от 1 до 50.');
+  expect422({ ...booking(), people: '-1' }, 'people', 'Укажите количество участников от 1 до 50.');
   expect422({ ...booking(), people: '51' }, 'people', 'Укажите количество участников от 1 до 50.');
   expect422({ ...booking(), people: 'abc' }, 'people', 'Укажите количество участников от 1 до 50.');
   expect422({ ...booking(), people: '2.5' }, 'people', 'Укажите количество участников от 1 до 50.');
   assert.equal(validate({ ...booking(), people: '1' }).people, '1');
   assert.equal(validate({ ...booking(), people: '50' }).people, '50');
-  assert.equal(validate({ ...booking(), people: '' }).people, '');
+  assert.equal(validate({ ...booking(), people: '' }).people, '1');
 });
 
-test('date: формат, календарь, не в прошлом (текущая минута ок)', () => {
+test('date: формат, календарь, слоты 11–18/00–30, не в прошлом', () => {
   const bad = 'Укажите корректную дату и время.';
   const past = 'Дата и время не могут быть в прошлом.';
   expect422({ ...booking(), date: '2026-12-05 12:00' }, 'date', bad);
@@ -133,9 +134,14 @@ test('date: формат, календарь, не в прошлом (текущ
   expect422({ ...booking(), date: '2026-13-01T12:00' }, 'date', bad);
   expect422({ ...booking(), date: '2026-12-05T24:00' }, 'date', bad);
   expect422({ ...booking(), date: '2026-12-05T12:60' }, 'date', bad);
-  expect422({ ...booking(), date: '2026-11-29T15:59' }, 'date', past);
+  expect422({ ...booking(), date: '2026-12-05T10:30' }, 'date', bad);
+  expect422({ ...booking(), date: '2026-12-05T12:15' }, 'date', bad);
+  expect422({ ...booking(), date: '2026-12-05T18:31' }, 'date', bad);
+  expect422({ ...booking(), date: '2026-12-05T19:00' }, 'date', bad);
+  expect422({ ...booking(), date: '2026-11-29T15:30' }, 'date', past);
   assert.equal(validate({ ...booking(), date: '2026-11-29T16:00' }).date, '2026-11-29T16:00');
-  assert.equal(validate({ ...booking(), date: '2026-11-29T16:01' }).date, '2026-11-29T16:01');
+  assert.equal(validate({ ...booking(), date: '2026-12-05T11:00' }).date, '2026-12-05T11:00');
+  assert.equal(validate({ ...booking(), date: '2026-12-05T18:30' }).date, '2026-12-05T18:30');
   assert.equal(validate({ ...booking(), date: '' }).date, '');
 });
 
@@ -218,10 +224,10 @@ test('даты сравниваются строками в Saratov, не в TZ 
   const lateNow = new Date('2026-11-29T21:30:00Z');
   const at = (data) => validatePayload(data, { now: lateNow });
   assert.throws(
-    () => at({ ...booking(), date: '2026-11-29T23:00' }),
+    () => at({ ...booking(), date: '2026-11-29T11:00' }),
     (err) => err.field === 'date' && err.message === 'Дата и время не могут быть в прошлом.',
   );
-  assert.equal(at({ ...booking(), date: '2026-11-30T01:30' }).date, '2026-11-30T01:30');
+  assert.equal(at({ ...booking(), date: '2026-11-30T11:00' }).date, '2026-11-30T11:00');
   assert.throws(
     () => at({
       formType: 'event', name: 'Анна', phone: '89085403888', personalDataConsent: 'Да',

@@ -4,6 +4,7 @@
 html{scroll-behavior:smooth;overflow-y:scroll}
 body{margin:0;font-size:var(--fs-base);background:var(--paper);color:var(--ink);font-family:var(--sans);line-height:1.55}
 body.lock{overflow:hidden}
+html.lock{overflow:hidden;padding-right:var(--scrollbar-compensation,0)}
 picture{display:contents}
 a{text-decoration:none;color:inherit}
 button,input,select,textarea{font:inherit}
@@ -176,16 +177,23 @@ dialog.modal[open]{display:block}
 dialog.modal::backdrop{background:transparent}
 .modal-bg{position:absolute;inset:0;background:rgba(0,20,16,.78);backdrop-filter:blur(8px)}
 .modal-card,.detail-card{position:relative;scrollbar-width:thin;scrollbar-color:var(--gold-text) transparent;width:min(580px,calc(100% - 28px));max-height:90vh;overflow:auto;margin:5vh auto;background:var(--paper);color:var(--ink);padding:38px;box-shadow:var(--shadow-float)}
-.detail-card{width:min(900px,calc(100% - 28px))}
+.detail-card{width:min(900px,calc(100% - 28px));overscroll-behavior:contain}
 .close{position:absolute;right:10px;top:6px;display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:var(--green);font-size:var(--fs-2xl);font-weight:300}
 .modal-card h2,.detail-card h2{font:500 var(--fs-h2)/.9 var(--serif);margin:14px 0}
 .modal-card>p,.detail-card>p{font-size:var(--fs-m);color:var(--muted)}
 .honeypot{position:absolute;left:-9999px;width:1px;height:1px}
 .modal-card{display:flex;flex-direction:column;overflow:hidden}
 .modal-card form{display:flex;flex-direction:column;gap:0;margin-top:24px;min-height:0;flex:1}
-.form-fields{display:grid;gap:13px;overflow:auto;min-height:0;padding-right:4px;scrollbar-width:thin;scrollbar-color:var(--gold-text) transparent}
+.form-fields{display:grid;gap:13px;overflow:auto;min-height:0;padding-right:4px;scrollbar-width:thin;scrollbar-color:var(--gold-text) transparent;overscroll-behavior:contain}
 .form-fields fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:13px}
 .form-fields fieldset[hidden]{display:none}
+.field-group legend,.modal-card legend{font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;padding:0}
+.date-time-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;min-width:0}
+.date-input-wrap{position:relative;min-width:0}
+.date-input-wrap input{min-width:0}
+.date-placeholder{position:absolute;left:14px;right:40px;top:calc(7px + 1px);bottom:1px;display:flex;align-items:center;pointer-events:none;color:var(--muted);font-size:var(--fs-base);letter-spacing:0;text-transform:none;line-height:1.2}
+.date-input-wrap:not(.has-value):not(:focus-within) input[type=date]{color:transparent}
+.date-input-wrap:focus-within .date-placeholder,.date-input-wrap.has-value .date-placeholder{display:none}
 .form-summary{font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:0}
 .form-summary strong{display:block;margin-top:7px;padding:12px 13px;border:1px solid var(--line);background:var(--white);color:var(--ink);font-size:var(--fs-base);font-weight:400;letter-spacing:0;text-transform:none}
 .form-fields::-webkit-scrollbar,.detail-card::-webkit-scrollbar{width:8px}
@@ -414,6 +422,7 @@ html:not(.js) .card-actions,html.reveal-fallback .card-actions,html.catalog-unav
   .contact-grid{display:flex;flex-direction:column;gap:40px;align-items:stretch}
   .contact-phone{font-size:var(--fs-lg);margin-top:14px}
   .two-fields{grid-template-columns:1fr}
+  .date-time-controls{grid-template-columns:1fr}
   .modal-card{width:calc(100% - 20px);max-height:94dvh;margin:3vh auto;padding:27px 18px;border-radius:0;scroll-padding-bottom:170px}
   .detail-card{width:calc(100% - 20px);max-height:94dvh;margin:3vh auto;padding:27px 18px;border-radius:0}
   .modal-card h2{font-size:var(--fs-h2);line-height:.9;padding-right:35px}

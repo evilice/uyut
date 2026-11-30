@@ -32,7 +32,12 @@ const scenario = async (evaluate, sleep, stub, label) => {
     e.people.value='2';
     const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Saratov',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(Date.now()+7*864e5));
     const g=t=>parts.find(p=>p.type===t).value;
-    e.date.value=\`\${g('year')}-\${g('month')}-\${g('day')}T12:00\`;
+    const dateInput=document.getElementById('bookingDateInput');
+    const time=document.getElementById('bookingTime');
+    dateInput.value=\`\${g('year')}-\${g('month')}-\${g('day')}\`;
+    dateInput.dispatchEvent(new Event('input',{bubbles:true}));
+    time.value='12:00';
+    time.dispatchEvent(new Event('change',{bubbles:true}));
     e.personalDataConsent.checked=true;
     f.requestSubmit();
     return true;
@@ -82,7 +87,12 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
       else e.phone.value='+7 908 540-38-88';
       e.comment.value='Хотим впервые';
       e.personalDataConsent.checked=true;
-      if(mode==='booking'){e.people.value='2';e.date.value=\`\${ymd}T12:00\`;}
+      if(mode==='booking'){
+        e.people.value='2';
+        const di=document.getElementById('bookingDateInput'), bt=document.getElementById('bookingTime');
+        di.value=ymd; di.dispatchEvent(new Event('input',{bubbles:true}));
+        bt.value='12:00'; bt.dispatchEvent(new Event('change',{bubbles:true}));
+      }
       if(mode==='event'){e.format.value='Корпоратив';e.guests.value='6';e.eventDate.value=ymd;e.place.value='Мастерская';}
       if(mode==='certificate'){e.sum.value='2000';}
     };
@@ -106,7 +116,15 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
     const f=document.getElementById('modalForm');
     f.reset();
     openForm('booking');
-    const booking={people:f.elements.people.value,dateMin:f.elements.date.min};
+    const di=document.getElementById('bookingDateInput'), bt=document.getElementById('bookingTime');
+    const booking={
+      people:f.elements.people.value,
+      dateType:di.type,
+      dateMin:di.min,
+      placeholder:document.querySelector('.date-placeholder')?.textContent||'',
+      overlayVisible:getComputedStyle(document.querySelector('.date-placeholder')).display!=='none',
+      timeValues:[...bt.options].map(o=>o.value).filter(Boolean)
+    };
     openForm('event');
     const event={guests:f.elements.guests.value,eventDateMin:f.elements.eventDate.min,format:f.elements.format.value};
     openForm('certificate');
@@ -286,7 +304,9 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
     e.phone.value='+7(908)540-38-88';
     e.comment.value='комментарий';
     e.people.value='2';
-    e.date.value='2027-12-05T12:00';
+    const di=document.getElementById('bookingDateInput'), bt=document.getElementById('bookingTime');
+    di.value='2027-12-05'; di.dispatchEvent(new Event('input',{bubbles:true}));
+    bt.value='12:00'; bt.dispatchEvent(new Event('change',{bubbles:true}));
     e.guests.value='6';
     e.place.value='Мастерская';
     e.sum.value='2000';
@@ -299,6 +319,9 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
     return {
       name:e.name.value, phone:e.phone.value, email:e.email.value, comment:e.comment.value,
       people:e.people.value, date:e.date.value, sum:e.sum.value, guests:e.guests.value, place:e.place.value,
+      dateInput:document.getElementById('bookingDateInput').value,
+      time:document.getElementById('bookingTime').value,
+      overlayVisible:getComputedStyle(document.querySelector('.date-placeholder')).display!=='none',
       contact:e.contact.value,
       phoneHidden:document.getElementById('phoneField').hidden, phoneDisabled:e.phone.disabled,
       emailHidden:document.getElementById('emailField').hidden,
@@ -416,6 +439,81 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
     return {text:err.textContent, hasB:!!err.querySelector('b'), hasI:!!err.querySelector('i')};
   })()`);
 
+  const dateTime = await evaluate(`(async()=>{
+    const f=document.getElementById('modalForm'), e=f.elements;
+    const di=document.getElementById('bookingDateInput'), bt=document.getElementById('bookingTime');
+    const send=(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));};
+    const saratov=(d=new Date())=>{
+      const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Saratov',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d);
+      const g=t=>parts.find(p=>p.type===t).value;
+      return {ymd:\`\${g('year')}-\${g('month')}-\${g('day')}\`};
+    };
+    const addDays=(ymd,n)=>{
+      const [y,m,d]=ymd.split('-').map(Number);
+      const dt=new Date(Date.UTC(y,m-1,d+n));
+      return dt.toISOString().slice(0,10);
+    };
+    const fillCommon=()=>{
+      e.contact.value='Телефон';
+      e.contact.dispatchEvent(new Event('change',{bubbles:true}));
+      e.name.value='Анна';
+      e.phone.value='+7(908)540-38-88';
+      e.personalDataConsent.checked=true;
+    };
+    const overlay=()=>getComputedStyle(document.querySelector('.date-placeholder')).display!=='none';
+    const wrap=di.closest('.date-input-wrap');
+    openForm('booking');
+    const initial={visible:overlay(),hasValue:wrap.classList.contains('has-value')};
+    di.focus();
+    const focused={visible:overlay()};
+    di.blur();
+    const today=saratov().ymd, tomorrow=addDays(today,1), yesterday=addDays(today,-1);
+    send(di,tomorrow);
+    const withValue={visible:overlay(),hasValue:wrap.classList.contains('has-value')};
+    send(di,'');
+    const cleared={visible:overlay(),hasValue:wrap.classList.contains('has-value')};
+    send(bt,'12:00');
+    const timeOnly={msg:bt.validationMessage};
+    send(bt,'');
+    send(di,tomorrow);
+    const dateOnly={msg:bt.validationMessage};
+    send(di,yesterday); send(bt,'12:00');
+    const pastDate={msg:di.validationMessage};
+    send(di,tomorrow);
+    const fixedDate={dateMsg:di.validationMessage,timeMsg:bt.validationMessage};
+    const RealDate=window.Date;
+    const freeze=iso=>{window.Date=class extends RealDate{constructor(...a){super(...(a.length?a:[iso]));}static now(){return new RealDate(iso).getTime();}};};
+    freeze('2026-11-30T11:00:00Z');
+    openForm('booking');
+    const frozenToday=saratov().ymd;
+    send(di,frozenToday); send(bt,'11:00');
+    const frozenPast={msg:bt.validationMessage};
+    send(bt,'12:00');
+    const frozenStillPast={msg:bt.validationMessage};
+    send(di,addDays(frozenToday,1));
+    const frozenFixedDate={dateMsg:di.validationMessage,timeMsg:bt.validationMessage};
+    window.Date=RealDate;
+    openForm('booking');
+    send(di,tomorrow); send(bt,'');
+    const staleBefore={msg:bt.validationMessage};
+    closeModal(); openForm('booking');
+    const staleAfterOpen={msg:bt.validationMessage};
+    send(di,'');
+    const staleCleared={msg:bt.validationMessage};
+    fillCommon();
+    window.fetch=async()=>({ok:true,status:200,json:async()=>({success:true})});
+    f.requestSubmit();
+    await window.__waitFor(()=>!document.getElementById('success').classList.contains('hidden'));
+    const emptySubmit={hidden:f.classList.contains('hidden')};
+    openForm('booking');
+    fillCommon(); send(di,tomorrow); send(bt,'12:00');
+    window.fetch=async()=>({ok:false,status:422,json:async()=>({success:false,message:'Дата и время не могут быть в прошлом.',field:'date'})});
+    f.requestSubmit();
+    await window.__waitFor(()=>!document.getElementById('formError').hidden);
+    const serverDate={focus:document.activeElement?.id||'',invalid:di.getAttribute('aria-invalid'),described:di.getAttribute('aria-describedby')||'',hint:document.getElementById('bookingDateHint').textContent};
+    return {initial,focused,withValue,cleared,timeOnly,dateOnly,pastDate,fixedDate,frozenPast,frozenStillPast,frozenFixedDate,staleBefore,staleAfterOpen,staleCleared,emptySubmit,serverDate};
+  })()`);
+
   const ok = await scenario(evaluate, sleep,
     `async () => ({ok:true, status:200, json: async () => ({success:true, message:'Заявка передана оператору.'})})`,
     'успех');
@@ -428,7 +526,7 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
   const stored = await scenario(evaluate, sleep,
     `async () => ({ok:true, status:200, json: async () => ({success:true, stored:true})})`,
     'лишний stored');
-  return { payloads, fields, contacts, phones, fieldError, fieldsets, reset, abortBranch, digits, draft, blur, hiddenField, htmlMessage, race, timeout, ok, bad, offline, stored, newErrors: errors.slice(before) };
+  return { payloads, fields, contacts, phones, fieldError, fieldsets, reset, abortBranch, digits, draft, blur, hiddenField, htmlMessage, dateTime, race, timeout, ok, bad, offline, stored, newErrors: errors.slice(before) };
 });
 
 const bookingKeys = ['formType','_honey','name','phone','contact','workshop','people','date','comment','personalDataConsent'].sort();
@@ -441,8 +539,30 @@ check('payload event: без полей booking/certificate', same(Object.keys(o
 check('payload certificate: без полей booking/event', same(Object.keys(out.payloads.certificate).sort(), certKeys), Object.keys(out.payloads.certificate).sort());
 check('payload e-mail: телефон не отправляется', same(Object.keys(out.payloads.email).sort(), emailBookingKeys) && out.payloads.email.contact === 'E-mail' && out.payloads.email.email === 'anna@example.org' && !('phone' in out.payloads.email), Object.keys(out.payloads.email).sort());
 check('payload: нет служебных ключей и чужих значений', !('Тип заявки' in out.payloads.booking) && !('Согласие на обработку персональных данных' in out.payloads.booking) && out.payloads.event.format === 'Корпоратив' && out.payloads.certificate.sum === '2000');
-check('F5: значения по умолчанию не подставляются', out.fields.booking.people === '' && out.fields.event.guests === '' && out.fields.event.format === '' && out.fields.sum === '' && out.fields.commentMax === 1500, out.fields);
-check('F5: min дат заполнен', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(out.fields.booking.dateMin) && /^\d{4}-\d{2}-\d{2}$/.test(out.fields.event.eventDateMin), out.fields);
+check('payload booking: дата собирается из нативных контролов', /^\d{4}-\d{2}-\d{2}T12:00$/.test(out.payloads.booking.date) && out.payloads.booking.people === '2', out.payloads.booking);
+check('F5: участники по умолчанию 1, остальные значения не подставляются', out.fields.booking.people === '1' && out.fields.event.guests === '' && out.fields.event.format === '' && out.fields.sum === '' && out.fields.commentMax === 1500, out.fields);
+check('F5: дата — нативный date, min сегодня, плейсхолдер и 16 слотов', out.fields.booking.dateType === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(out.fields.booking.dateMin) && out.fields.booking.placeholder === 'дд.мм.гггг' && out.fields.booking.overlayVisible && same(out.fields.booking.timeValues, ['11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30']) && /^\d{4}-\d{2}-\d{2}$/.test(out.fields.event.eventDateMin), out.fields);
+check('F5: overlay даты виден пустым, скрыт при фокусе и значении, возвращается после очистки',
+  out.dateTime.initial.visible && !out.dateTime.initial.hasValue && !out.dateTime.focused.visible &&
+  !out.dateTime.withValue.visible && out.dateTime.withValue.hasValue &&
+  out.dateTime.cleared.visible && !out.dateTime.cleared.hasValue, out.dateTime);
+check('F5: дата/время — русские сообщения для неполной пары',
+  out.dateTime.timeOnly.msg === 'Укажите дату.' && out.dateTime.dateOnly.msg === 'Укажите время.' &&
+  out.dateTime.pastDate.msg === 'Дата и время не могут быть в прошлом.', out.dateTime);
+check('F5: исправление одной половины пары снимает stale-ошибку',
+  out.dateTime.fixedDate.dateMsg === '' && out.dateTime.fixedDate.timeMsg === '', out.dateTime.fixedDate);
+check('F5: «сегодня + прошедший слот» блокируется при фиксированном времени',
+  out.dateTime.frozenPast.msg === 'Дата и время не могут быть в прошлом.' &&
+  out.dateTime.frozenStillPast.msg === 'Дата и время не могут быть в прошлом.' &&
+  out.dateTime.frozenFixedDate.dateMsg === '' && out.dateTime.frozenFixedDate.timeMsg === '', out.dateTime);
+check('F5: stale customValidity переживает закрытие, но очищается вместе с датой',
+  out.dateTime.staleBefore.msg === 'Укажите время.' && out.dateTime.staleAfterOpen.msg === 'Укажите время.' &&
+  out.dateTime.staleCleared.msg === '', out.dateTime);
+check('F5: пустая необязательная дата отправляется', out.dateTime.emptySubmit.hidden, out.dateTime.emptySubmit);
+check('F5: серверная ошибка date фокусирует видимое поле и сохраняет подсказку',
+  out.dateTime.serverDate.focus === 'bookingDateInput' && out.dateTime.serverDate.invalid === 'true' &&
+  out.dateTime.serverDate.described.includes('bookingDateHint') && out.dateTime.serverDate.described.includes('formError') &&
+  out.dateTime.serverDate.hint.includes('дд.мм.гггг'), out.dateTime.serverDate);
 check('F12: по умолчанию телефон, e-mail скрыт', out.contacts.initial.contact === 'Телефон' && !out.contacts.initial.phoneHidden && !out.contacts.initial.phoneDisabled && out.contacts.initial.emailHidden && out.contacts.initial.emailDisabled, out.contacts.initial);
 check('F12: E-mail показывает почту и выключает телефон', out.contacts.email.phoneHidden && out.contacts.email.phoneDisabled && !out.contacts.email.emailHidden && !out.contacts.email.emailDisabled && out.contacts.email.emailRequired, out.contacts.email);
 check('F12: Telegram и MAX оставляют телефон', ['telegram','max'].every(k => !out.contacts[k].phoneHidden && !out.contacts[k].phoneDisabled && out.contacts[k].emailHidden && out.contacts[k].emailDisabled), out.contacts.telegram);
@@ -476,9 +596,10 @@ check('F9: action=/api/feedback, POST, application/json',
 check('F9: fieldset booking — event/cert выключены', same(out.fieldsets.booking, { booking: false, event: true, certificate: true }), out.fieldsets.booking);
 check('F9: fieldset event — booking/cert выключены', same(out.fieldsets.event, { booking: true, event: false, certificate: true }), out.fieldsets.event);
 check('F9: fieldset certificate — booking/event выключены', same(out.fieldsets.certificate, { booking: true, event: true, certificate: false }), out.fieldsets.certificate);
-check('F9: после успеха и переоткрытия поля пусты, канал снова Телефон',
+check('F9: после успеха и переоткрытия поля пусты, участники снова 1, канал снова Телефон',
   out.reset.name === '' && out.reset.phone === '' && out.reset.email === '' && out.reset.comment === '' &&
-  out.reset.people === '' && out.reset.date === '' && out.reset.sum === '' && out.reset.guests === '' && out.reset.place === '' &&
+  out.reset.people === '1' && out.reset.date === '' && out.reset.dateInput === '' && out.reset.time === '' &&
+  out.reset.overlayVisible && out.reset.sum === '' && out.reset.guests === '' && out.reset.place === '' &&
   out.reset.contact === 'Телефон' && !out.reset.phoneHidden && !out.reset.phoneDisabled && out.reset.emailHidden &&
   !out.reset.consent && out.reset.successHidden && out.reset.formVisible, out.reset);
 check('F9: таймаут-ветка без ожидания 25 с', out.abortBranch.text.includes('не ответил вовремя') && !out.abortBranch.disabled, out.abortBranch);

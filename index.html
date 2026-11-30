@@ -54,7 +54,7 @@
 <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&amp;family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
 <script>document.documentElement.classList.add('js');window.__uyutReady=false;window.__revealFallback=setTimeout(function(){if(!window.__uyutReady)document.documentElement.classList.add('reveal-fallback')},3000)</script>
-<link href="assets/css/styles.css?v=20" rel="stylesheet"/>
+<link href="assets/css/styles.css?v=21" rel="stylesheet"/>
 </head>
 <body>
 <a class="skip-link" href="#main">К содержанию</a>
@@ -246,8 +246,38 @@
 <p class="form-summary">Мастер-класс: <strong id="workshopTitle"></strong></p>
 <input id="workshopInput" name="workshop" type="hidden"/>
 <div class="two-fields">
-<label>Участников<input inputmode="numeric" max="50" min="1" name="people" type="number"/></label>
-<label>Желаемая дата и время<input name="date" type="datetime-local"/></label>
+<label>Участников <span aria-hidden="true" class="req">*</span><input inputmode="numeric" max="50" min="1" name="people" required step="1" type="number" value="1"/></label>
+<fieldset class="field-group date-time" id="bookingDateField">
+<legend>Желаемая дата и время</legend>
+<div class="date-time-controls">
+<div class="date-input-wrap">
+<label class="visually-hidden" for="bookingDateInput">Дата</label>
+<input autocomplete="off" id="bookingDateInput" type="date" aria-describedby="bookingDateHint"/>
+<span aria-hidden="true" class="date-placeholder">дд.мм.гггг</span>
+</div>
+<select aria-label="Время" id="bookingTime">
+<option value="">Время</option>
+<option>11:00</option>
+<option>11:30</option>
+<option>12:00</option>
+<option>12:30</option>
+<option>13:00</option>
+<option>13:30</option>
+<option>14:00</option>
+<option>14:30</option>
+<option>15:00</option>
+<option>15:30</option>
+<option>16:00</option>
+<option>16:30</option>
+<option>17:00</option>
+<option>17:30</option>
+<option>18:00</option>
+<option>18:30</option>
+</select>
+</div>
+<input id="bookingDate" name="date" type="hidden"/>
+<span class="visually-hidden" id="bookingDateHint">Формат даты: дд.мм.гггг. Время с 11:00 до 18:30.</span>
+</fieldset>
 </div>
 </fieldset>
 <fieldset disabled hidden id="eventFields">
@@ -287,5 +317,5 @@ class="visually-hidden"> (откроется в новой вкладке)</span
 <dialog class="modal" id="detailModal" aria-labelledby="detailTitle" tabindex="-1"><div class="modal-bg" data-detail-close=""></div><div class="detail-card"><button type="button" class="close" data-detail-close="" aria-label="Закрыть описание">×</button><div class="detail-visual" id="detailVisual"><span aria-hidden="true">✦</span></div><div class="section-label" id="detailKicker">Мастер-класс</div><h2 id="detailTitle"></h2><div class="detail-meta" id="detailMeta"></div><p id="detailShort"></p><div class="detail-body"><h3>Как проходит</h3><ol id="detailSteps"></ol><h3>Результат</h3><p id="detailResult"></p><p class="included">В стоимость включены все материалы и помощь мастера. Дату и время согласуем при записи.</p><button class="button button-green full" id="detailBook" type="button">Записаться</button></div></div></dialog>
 <script src="assets/js/images.js?v=7"></script>
 <script src="assets/js/catalog.js?v=dff319d2"></script>
-<script src="assets/js/main.js?v=21"></script>
+<script src="assets/js/main.js?v=22"></script>
 </body></html>

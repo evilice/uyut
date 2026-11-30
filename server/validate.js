@@ -88,11 +88,13 @@ function isCalendarDate(y, m, d) {
 
 function checkDate(value, now) {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  const hour = match ? +match[4] : -1;
+  const minute = match ? +match[5] : -1;
   const valid =
     match &&
     isCalendarDate(+match[1], +match[2], +match[3]) &&
-    +match[4] <= 23 &&
-    +match[5] <= 59;
+    hour >= 11 && hour <= 18 &&
+    (minute === 0 || minute === 30);
   if (!valid) {
     throw new ValidationError('Укажите корректную дату и время.', 'date');
   }
@@ -188,7 +190,7 @@ export function validatePayload(data, { now = new Date() } = {}) {
 
   if (formType === 'booking') {
     result.workshop = readField(data, 'workshop', 'workshop', 120);
-    result.people = readCount(data, 'people', 1, 50, 'Укажите количество участников от 1 до 50.');
+    result.people = readCount(data, 'people', 1, 50, 'Укажите количество участников от 1 до 50.') || '1';
     result.date = readRaw(data, 'date');
     if (result.date !== '') checkDate(result.date, now);
   } else if (formType === 'event') {
