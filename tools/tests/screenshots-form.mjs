@@ -1,8 +1,8 @@
-// Скриншоты карточки формы по режимам (F10): booking / event / certificate.
+// Скриншоты карточки формы по режимам: booking / event / certificate.
 // Один процесс = одна ширина; цикл по ширинам — в README.
 // Внешние параметры: CDP_URL, SHOT_W, SHOT_H, SHOT_TAG, SHOT_OUT.
 // Карточка может быть выше вьюпорта — выбран вариант captureBeyondViewport: true
-// с clip по абсолютному rect (F10.4).
+// с clip по абсолютному rect.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { withBrowser } from './cdp.mjs';

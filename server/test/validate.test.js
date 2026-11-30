@@ -1,5 +1,5 @@
-// Проверки валидации B4: границы, даты (Europe/Saratov строками), чужие поля,
-// honeypot, взаимоисключение phone/email. Тексты — каталог §0.3.
+// Проверки валидации: границы, даты (Europe/Saratov строками), чужие поля,
+// honeypot, взаимоисключение phone/email. Тексты — каталог ошибок API.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ValidationError, validatePayload, normalizePhone, isEmail, readField } from '../validate.js';

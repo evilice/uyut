@@ -1,6 +1,6 @@
-// HTTP-обработчик (B3): маршруты, статика, безопасность, конвейер заявки.
-// Rate limit по IP (B7) включён по умолчанию. Ответы API — всегда JSON
-// с фиксированными текстами контракта §0.3; клиенту не отдаются err.message,
+// HTTP-обработчик: маршруты, статика, безопасность, конвейер заявки.
+// Rate limit по IP включён по умолчанию. Ответы API — всегда JSON
+// с фиксированными текстами (docs/backend.md); клиенту не отдаются err.message,
 // токен, chat id и ответ MAX. В лог — только класс/код, без PII.
 import sirv from 'sirv';
 import { validatePayload, ValidationError } from './validate.js';
@@ -53,7 +53,7 @@ function sendPlain(res, status) {
   res.end(text);
 }
 
-// Rate limit по IP (B7): скользящее окно, по умолчанию 20 заявок / 10 минут.
+// Rate limit по IP: скользящее окно, по умолчанию 20 заявок / 10 минут.
 export function createRateLimiter({ max, windowMs, now = Date.now }) {
   const hits = new Map();
   let lastSweep = 0;
@@ -316,7 +316,7 @@ export function createHandler({ config, maxClient, logger = console, now = Date.
     activeRequests: { get: () => state.activeRequests },
     draining: { get: () => state.draining },
   });
-  // Blue-green (B9): старый цвет перестаёт принимать заявки, статика живёт.
+  // Drain: старый процесс перестаёт принимать заявки, статика живёт.
   handler.drain = (value = true) => {
     state.draining = Boolean(value);
   };

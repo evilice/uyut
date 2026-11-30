@@ -1,4 +1,4 @@
-// Проверки статики B8.7: кэш, deny-list (включая обходы), well-known,
+// Проверки статики: кэш, deny-list (включая обходы), well-known,
 // HEAD/POST, security headers. Режимы nodeEnv: test и production.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';

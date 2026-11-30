@@ -1,4 +1,4 @@
-// Клиент MAX Bot API (B6): очередь 2 msg/s, дедлайн ожидания, без retry.
+// Клиент MAX Bot API: очередь 2 msg/s, дедлайн ожидания, без retry.
 // Токен — только в заголовке Authorization; в логи — лишь status/code,
 // без текста события, токена, chat id и контактов.
 export const MAX_API_BASE = 'https://platform-api2.max.ru';
@@ -56,7 +56,7 @@ export function createMaxClient(
             Authorization: config.maxToken,
             'Content-Type': 'application/json',
           },
-          // Текст события — html (B5): жирный заголовок, значения экранированы.
+          // Текст события — html: жирный заголовок, значения экранированы.
           body: JSON.stringify({ text: item.text, format: 'html' }),
           signal: controller.signal,
         },

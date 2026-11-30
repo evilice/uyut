@@ -1,4 +1,4 @@
-// Проверки HTTP-слоя B3 (+B7): маршруты, статика и кэш, deny-list,
+// Проверки HTTP-слоя: маршруты, статика и кэш, deny-list,
 // канонический путь, Origin, тело, конвейер заявки, rate limit, drain.
 // Тесты не импортируют server/index.js.
 import { test, before, after } from 'node:test';
@@ -68,7 +68,7 @@ before(async () => {
     config: loadConfig({ PUBLIC_DIR: publicDir, MAX_BOT_TOKEN: 't', MAX_CHAT_ID: '1' }),
     maxClient,
     logger,
-    // B8.6: лимит сбрасывается между сценариями; сценарии 429 используют
+    // Лимит сбрасывается между сценариями; сценарии 429 используют
     // отдельные handler'ы (limited и прямые вызовы с injected clock).
     rateLimiter: { check: () => ({ allow: true, retryAfter: 0 }) },
   });
@@ -448,7 +448,7 @@ test('стриминговый лимит тела: 40 КБ без Content-Lengt
   assert.equal(res.statusCode, 413);
 });
 
-// --- Матрица B8 ---
+// --- Матрица сценариев ---
 
 test('HEAD /api/health → 200 без тела', async () => {
   const res = await fetch(`${main.base}/api/health`, { method: 'HEAD' });

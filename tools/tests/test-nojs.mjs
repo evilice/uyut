@@ -1,4 +1,4 @@
-// Проверка страницы с полностью отключённым JS (пункт 5).
+// Проверка страницы с полностью отключённым JS.
 import { readFileSync } from 'node:fs';
 import { withBrowser } from './cdp.mjs';
 

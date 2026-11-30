@@ -1,5 +1,5 @@
-// Bootstrap сервера (B1/B3): конфиг → MAX-клиент → handler → HTTP.
-// SIGUSR2 — drain для blue-green (B9); SIGTERM/SIGINT — graceful shutdown.
+// Bootstrap сервера: конфиг → MAX-клиент → handler → HTTP.
+// SIGUSR2 — drain; SIGTERM/SIGINT — graceful shutdown.
 import http from 'node:http';
 import { loadConfig } from './config.js';
 import { createMaxClient } from './max.js';
@@ -22,7 +22,7 @@ server.listen(config.port, config.host, () => {
 });
 
 // Blue-green: новые заявки получают 503, статика продолжает работать,
-// очередь MAX отклоняется. Переключение upstream — после drain (B9).
+// очередь MAX отклоняется. Переключение upstream — после drain.
 process.on('SIGUSR2', () => {
   console.log('SIGUSR2: drain — новые заявки отклоняются, статика работает.');
   handler.drain(true);

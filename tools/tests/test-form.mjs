@@ -540,32 +540,32 @@ check('payload certificate: без полей booking/event', same(Object.keys(o
 check('payload e-mail: телефон не отправляется', same(Object.keys(out.payloads.email).sort(), emailBookingKeys) && out.payloads.email.contact === 'E-mail' && out.payloads.email.email === 'anna@example.org' && !('phone' in out.payloads.email), Object.keys(out.payloads.email).sort());
 check('payload: нет служебных ключей и чужих значений', !('Тип заявки' in out.payloads.booking) && !('Согласие на обработку персональных данных' in out.payloads.booking) && out.payloads.event.format === 'Корпоратив' && out.payloads.certificate.sum === '2000');
 check('payload booking: дата собирается из нативных контролов', /^\d{4}-\d{2}-\d{2}T12:00$/.test(out.payloads.booking.date) && out.payloads.booking.people === '2', out.payloads.booking);
-check('F5: участники по умолчанию 1, остальные значения не подставляются', out.fields.booking.people === '1' && out.fields.event.guests === '' && out.fields.event.format === '' && out.fields.sum === '' && out.fields.commentMax === 1500, out.fields);
-check('F5: дата — нативный date, min сегодня, плейсхолдер и 16 слотов', out.fields.booking.dateType === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(out.fields.booking.dateMin) && out.fields.booking.placeholder === 'дд.мм.гггг' && out.fields.booking.overlayVisible && same(out.fields.booking.timeValues, ['11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30']) && /^\d{4}-\d{2}-\d{2}$/.test(out.fields.event.eventDateMin), out.fields);
-check('F5: overlay даты виден пустым, скрыт при фокусе и значении, возвращается после очистки',
+check('поля: участники по умолчанию 1, остальные значения не подставляются', out.fields.booking.people === '1' && out.fields.event.guests === '' && out.fields.event.format === '' && out.fields.sum === '' && out.fields.commentMax === 1500, out.fields);
+check('поля: дата — нативный date, min сегодня, плейсхолдер и 16 слотов', out.fields.booking.dateType === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(out.fields.booking.dateMin) && out.fields.booking.placeholder === 'дд.мм.гггг' && out.fields.booking.overlayVisible && same(out.fields.booking.timeValues, ['11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30']) && /^\d{4}-\d{2}-\d{2}$/.test(out.fields.event.eventDateMin), out.fields);
+check('поля: overlay даты виден пустым, скрыт при фокусе и значении, возвращается после очистки',
   out.dateTime.initial.visible && !out.dateTime.initial.hasValue && !out.dateTime.focused.visible &&
   !out.dateTime.withValue.visible && out.dateTime.withValue.hasValue &&
   out.dateTime.cleared.visible && !out.dateTime.cleared.hasValue, out.dateTime);
-check('F5: дата/время — русские сообщения для неполной пары',
+check('поля: дата/время — русские сообщения для неполной пары',
   out.dateTime.timeOnly.msg === 'Укажите дату.' && out.dateTime.dateOnly.msg === 'Укажите время.' &&
   out.dateTime.pastDate.msg === 'Дата и время не могут быть в прошлом.', out.dateTime);
-check('F5: исправление одной половины пары снимает stale-ошибку',
+check('поля: исправление одной половины пары снимает stale-ошибку',
   out.dateTime.fixedDate.dateMsg === '' && out.dateTime.fixedDate.timeMsg === '', out.dateTime.fixedDate);
-check('F5: «сегодня + прошедший слот» блокируется при фиксированном времени',
+check('поля: «сегодня + прошедший слот» блокируется при фиксированном времени',
   out.dateTime.frozenPast.msg === 'Дата и время не могут быть в прошлом.' &&
   out.dateTime.frozenStillPast.msg === 'Дата и время не могут быть в прошлом.' &&
   out.dateTime.frozenFixedDate.dateMsg === '' && out.dateTime.frozenFixedDate.timeMsg === '', out.dateTime);
-check('F5: stale customValidity переживает закрытие, но очищается вместе с датой',
+check('поля: stale customValidity переживает закрытие, но очищается вместе с датой',
   out.dateTime.staleBefore.msg === 'Укажите время.' && out.dateTime.staleAfterOpen.msg === 'Укажите время.' &&
   out.dateTime.staleCleared.msg === '', out.dateTime);
-check('F5: пустая необязательная дата отправляется', out.dateTime.emptySubmit.hidden, out.dateTime.emptySubmit);
-check('F5: серверная ошибка date фокусирует видимое поле и сохраняет подсказку',
+check('поля: пустая необязательная дата отправляется', out.dateTime.emptySubmit.hidden, out.dateTime.emptySubmit);
+check('поля: серверная ошибка date фокусирует видимое поле и сохраняет подсказку',
   out.dateTime.serverDate.focus === 'bookingDateInput' && out.dateTime.serverDate.invalid === 'true' &&
   out.dateTime.serverDate.described.includes('bookingDateHint') && out.dateTime.serverDate.described.includes('formError') &&
   out.dateTime.serverDate.hint.includes('дд.мм.гггг'), out.dateTime.serverDate);
-check('F12: по умолчанию телефон, e-mail скрыт', out.contacts.initial.contact === 'Телефон' && !out.contacts.initial.phoneHidden && !out.contacts.initial.phoneDisabled && out.contacts.initial.emailHidden && out.contacts.initial.emailDisabled, out.contacts.initial);
-check('F12: E-mail показывает почту и выключает телефон', out.contacts.email.phoneHidden && out.contacts.email.phoneDisabled && !out.contacts.email.emailHidden && !out.contacts.email.emailDisabled && out.contacts.email.emailRequired, out.contacts.email);
-check('F12: Telegram и MAX оставляют телефон', ['telegram','max'].every(k => !out.contacts[k].phoneHidden && !out.contacts[k].phoneDisabled && out.contacts[k].emailHidden && out.contacts[k].emailDisabled), out.contacts.telegram);
+check('контакт: по умолчанию телефон, e-mail скрыт', out.contacts.initial.contact === 'Телефон' && !out.contacts.initial.phoneHidden && !out.contacts.initial.phoneDisabled && out.contacts.initial.emailHidden && out.contacts.initial.emailDisabled, out.contacts.initial);
+check('контакт: E-mail показывает почту и выключает телефон', out.contacts.email.phoneHidden && out.contacts.email.phoneDisabled && !out.contacts.email.emailHidden && !out.contacts.email.emailDisabled && out.contacts.email.emailRequired, out.contacts.email);
+check('контакт: Telegram и MAX оставляют телефон', ['telegram','max'].every(k => !out.contacts[k].phoneHidden && !out.contacts[k].phoneDisabled && out.contacts[k].emailHidden && out.contacts[k].emailDisabled), out.contacts.telegram);
 const fullPhone = '+7(908)540-38-88';
 const progressive = ['+7(9','+7(90','+7(908','+7(908)5','+7(908)54','+7(908)540','+7(908)540-3','+7(908)540-38','+7(908)540-38-8',fullPhone];
 check('маска: посимвольный ввод +7(XXX)XXX-XX-XX', same(out.phones.cases.slice(0,10).map(x => x.after), progressive) && out.phones.cases[9].caret === fullPhone.length, out.phones.cases.slice(0,10));
@@ -589,34 +589,34 @@ check('сеть: та же ветка ошибки', !out.offline.formHidden && 
 check('stored игнорируется: обещания «сохранено» нет', out.stored.h3 === 'Заявка отправлена' && !/сохранена/i.test(out.stored.h3 + out.stored.p), `${out.stored.h3} / ${out.stored.p}`);
 check('нет исключений в консоли', out.newErrors.length === 0, out.newErrors.join(' | '));
 
-// F9: контракт запроса, режимы, сброс, клиентские проверки.
-check('F9: action=/api/feedback, POST, application/json',
+// Отправка: контракт запроса, режимы, сброс, клиентские проверки.
+check('отправка: action=/api/feedback, POST, application/json',
   out.payloads.action === '/api/feedback' && new URL(out.payloads.request.url).pathname === '/api/feedback' &&
   out.payloads.request.method === 'POST' && out.payloads.request.contentType === 'application/json', out.payloads.request);
-check('F9: fieldset booking — event/cert выключены', same(out.fieldsets.booking, { booking: false, event: true, certificate: true }), out.fieldsets.booking);
-check('F9: fieldset event — booking/cert выключены', same(out.fieldsets.event, { booking: true, event: false, certificate: true }), out.fieldsets.event);
-check('F9: fieldset certificate — booking/event выключены', same(out.fieldsets.certificate, { booking: true, event: true, certificate: false }), out.fieldsets.certificate);
-check('F9: после успеха и переоткрытия поля пусты, участники снова 1, канал снова Телефон',
+check('отправка: fieldset booking — event/cert выключены', same(out.fieldsets.booking, { booking: false, event: true, certificate: true }), out.fieldsets.booking);
+check('отправка: fieldset event — booking/cert выключены', same(out.fieldsets.event, { booking: true, event: false, certificate: true }), out.fieldsets.event);
+check('отправка: fieldset certificate — booking/event выключены', same(out.fieldsets.certificate, { booking: true, event: true, certificate: false }), out.fieldsets.certificate);
+check('отправка: после успеха и переоткрытия поля пусты, участники снова 1, канал снова Телефон',
   out.reset.name === '' && out.reset.phone === '' && out.reset.email === '' && out.reset.comment === '' &&
   out.reset.people === '1' && out.reset.date === '' && out.reset.dateInput === '' && out.reset.time === '' &&
   out.reset.overlayVisible && out.reset.sum === '' && out.reset.guests === '' && out.reset.place === '' &&
   out.reset.contact === 'Телефон' && !out.reset.phoneHidden && !out.reset.phoneDisabled && out.reset.emailHidden &&
   !out.reset.consent && out.reset.successHidden && out.reset.formVisible, out.reset);
-check('F9: таймаут-ветка без ожидания 25 с', out.abortBranch.text.includes('не ответил вовремя') && !out.abortBranch.disabled, out.abortBranch);
+check('отправка: таймаут-ветка без ожидания 25 с', out.abortBranch.text.includes('не ответил вовремя') && !out.abortBranch.disabled, out.abortBranch);
 const [d9, d16, d10, d11, d15] = out.digits;
-check('F9: 9 и 16 цифр блокируются клиентом (не pattern)',
+check('отправка: 9 и 16 цифр блокируются клиентом (не pattern)',
   d9.blocked && d16.blocked && !d9.called && !d16.called && d9.validity === 'Укажите корректный номер телефона.', out.digits.slice(0, 2));
-check('F9: 10/11/15 цифр проходят', [d10, d11, d15].every(x => x.called && !x.blocked), out.digits.slice(2));
-check('F9: черновик common-полей живёт при переоткрытии',
+check('отправка: 10/11/15 цифр проходят', [d10, d11, d15].every(x => x.called && !x.blocked), out.digits.slice(2));
+check('отправка: черновик common-полей живёт при переоткрытии',
   out.draft.kept.name === 'Черновик' && out.draft.kept.phone === '+7(908)540-38-88' && out.draft.kept.comment === 'заметка' &&
   out.draft.kept.title === 'Гончарный круг' && out.draft.kept.workshop === 'Гончарный круг', out.draft.kept);
-check('F9: booking без названия → fallback заголовка', out.draft.fallback.title === 'Помогите выбрать мастер-класс' && out.draft.fallback.workshop === '', out.draft.fallback);
-check('F9: ввод после ошибки скрывает ошибку и снимает aria',
+check('отправка: booking без названия → fallback заголовка', out.draft.fallback.title === 'Помогите выбрать мастер-класс' && out.draft.fallback.workshop === '', out.draft.fallback);
+check('отправка: ввод после ошибки скрывает ошибку и снимает aria',
   out.fieldError.inputClear.errorHidden && out.fieldError.inputClear.invalid === null && out.fieldError.inputClear.described === null, out.fieldError.inputClear);
-check('F9: blur 8 908 540-38-88 → маска +7(908)540-38-88', out.blur === '+7(908)540-38-88', out.blur);
-check('F9: field скрытого поля → фокус на formError, не на поле',
+check('отправка: blur 8 908 540-38-88 → маска +7(908)540-38-88', out.blur === '+7(908)540-38-88', out.blur);
+check('отправка: field скрытого поля → фокус на formError, не на поле',
   out.hiddenField.focusId === 'formError' && out.hiddenField.focusName !== 'email' && out.hiddenField.emailInvalid === null, out.hiddenField);
-check('F9: HTML в сообщении сервера отображается как текст',
+check('отправка: HTML в сообщении сервера отображается как текст',
   out.htmlMessage.text.includes('<b>текст</b>') && !out.htmlMessage.hasB && !out.htmlMessage.hasI, out.htmlMessage);
 
 if (fails.length) {

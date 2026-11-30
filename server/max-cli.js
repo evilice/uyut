@@ -1,4 +1,4 @@
-// Разовые команды MAX (B6.7–B6.9): check / chat-id / send-test.
+// Разовые команды MAX: check / chat-id / send-test.
 // Запуск: npm run max:check | max:chat-id | max:send-test (нужен .env).
 // Токен и chat id не печатаются; chat_id/marker извлекаются regex по сырому
 // тексту — int64 нельзя пропускать через JSON.parse.
@@ -53,7 +53,7 @@ async function apiGet(path, { timeoutMs = 15000 } = {}) {
     console.error(
       controller.signal.aborted
         ? 'Таймаут запроса к MAX.'
-        : 'Сетевая ошибка к MAX. Проверьте NODE_EXTRA_CA_CERTS (CA Минцифры, B2.6).',
+        : 'Сетевая ошибка к MAX. Проверьте NODE_EXTRA_CA_CERTS (CA Минцифры).',
     );
     process.exit(1);
   } finally {

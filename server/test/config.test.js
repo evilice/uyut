@@ -1,4 +1,4 @@
-// Проверки конфигурации B2/B8: значения по умолчанию, диапазоны, секреты, int64.
+// Проверки конфигурации: значения по умолчанию, диапазоны, секреты, int64.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
