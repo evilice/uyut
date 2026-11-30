@@ -1,4 +1,5 @@
 // Текст события feedback.created для канала MAX (B5).
+// Порядок: заголовок, данные заявки, комментарий, пустая строка, контакты.
 // Отправляется с format: html (max.js): заголовок жирный, пользовательские
 // значения экранируются (& < >) и печатаются одной строкой.
 // Логирование truncation делает app.js, не render.
@@ -48,20 +49,23 @@ export function renderMaxMessage(data, { now = new Date() } = {}) {
   ];
 
   if (type === 'booking') {
-    if (data.people) lines.push(`Количество участников: ${esc(data.people)}`);
     if (data.date) lines.push(`Желаемые дата и время: ${formatDateRu(data.date, currentYear)}`);
+    if (data.people) lines.push(`Количество участников: ${esc(data.people)}`);
   } else if (type === 'event') {
-    if (data.guests) lines.push(`Количество гостей: ${esc(data.guests)}`);
     if (data.eventDate) lines.push(`Желаемая дата: ${formatDateRu(data.eventDate, currentYear)}`);
+    if (data.guests) lines.push(`Количество гостей: ${esc(data.guests)}`);
     if (data.place) lines.push(`Место проведения: ${esc(data.place)}`);
   }
+
+  if (data.comment) lines.push(`Комментарий: ${esc(data.comment)}`);
+
+  // Пустая строка отделяет данные заявки от контактов.
+  lines.push('');
 
   lines.push(`Имя: ${esc(data.name)}`);
   // Способ связи — метка строки контакта; печатается только выбранный канал.
   const contactValue = data.contact === 'E-mail' ? data.email : data.phone;
   lines.push(`${esc(data.contact)}: ${esc(contactValue)}`);
-
-  if (data.comment) lines.push(`Комментарий: ${esc(data.comment)}`);
 
   let text = lines.join('\n');
   let truncated = false;
