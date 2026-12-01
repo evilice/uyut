@@ -4,14 +4,13 @@
 47а) и Node-сервис, который отдаёт эту статику и принимает заявки.
 Домен — `https://uyutengels.ru/`.
 
-- **Frontend:** `index.html`, юридические страницы (`privacy.html`,
-  `consent.html`, `user-agreement.html`), изображения в `assets/`.
-- **Backend:** `server/` на Node.js 20+: статика, `POST /api/feedback`,
+- **Frontend:** `apps/web/` — лендинг `index.html`, юридические страницы
+  (`privacy.html`, `consent.html`, `user-agreement.html`) и `assets/`.
+- **Backend:** `apps/api/` на Node.js 20+: статика, `POST /api/feedback`,
   отправка события в MAX через Bot API.
 - **Деплой:** `docker-compose.yml` — nginx как единая точка входа, `app` с
   Node внутри. Порт `app` наружу не публикуется.
-- **Legacy:** `server/legacy/send.php` и `mail-settings.php` — старый
-  PHP-приёмник. С веба закрыт и оставлен только до production-cutover.
+- **Legacy:** старый PHP-приёмник удалён; форма работает только через Node/MAX.
 
 Подробности по серверу, контракту формы и MAX — в
 [`backend.md`](backend.md). Деплой, MAX-бот, cutover и rollback — в
@@ -27,14 +26,12 @@
   `http → https`, `www → apex`, HTTP/2, ACME-челлендж, API по TLS.
 - MAX проверен локально с реальным токеном (`max:check`, 2026-11-29): бот
   видит канал, `is_admin: true`.
-- Юридические тексты `privacy.html`/`consent.html` подтверждены владельцем
-  2026-11-29 и описывают передачу заявки через приватный канал MAX, а не
-  `send.php` или почту.
+- Юридические тексты `apps/web/privacy.html`/`apps/web/consent.html` подтверждены владельцем
+  2026-11-29 и описывают передачу заявки через приватный канал MAX.
 - Production-cutover на VDS: nginx проксирует в Node; для включения HTTPS
   выполнить `deploy/init-letsencrypt.sh` (Let's Encrypt), продление — cron с
   `deploy/renew-cert.sh`. Перед выдачей DNS должен указывать на VDS:
-  `AAAA` — на IPv6 VDS или удалены. Legacy PHP и Apache с портов убираются
-  после успешного smoke (`docs/deploy.md`).
+  `AAAA` — на IPv6 VDS или удалены. Apache/PHP больше не используются.
 - Заявки в БД не хранятся. Очередь MAX живёт в памяти процесса: при рестарте
   ожидающие события теряются. Автоматического retry нет — пользователь видит
   `503` и может повторить сам.
@@ -43,29 +40,32 @@
 
 | Путь | Назначение |
 |---|---|
-| `index.html` | Лендинг: каталог, карточки, диалоги, форма заявки |
-| `privacy.html`, `consent.html`, `user-agreement.html` | Юридические страницы |
-| `assets/css/styles.css`, `assets/js/main.js` | Стили и поведение страницы |
-| `assets/js/catalog.js`, `images.js` | Автогенераты, руками не править |
-| `assets/data/workshops.json` | Источник текстов, цен и тегов каталога |
-| `assets/img/` | Собранные AVIF/WebP-варианты, JPEG для `og:image` |
-| `server/` | Node-сервер и тесты (`server/test/`) |
+| `apps/web/index.html` | Лендинг: каталог, карточки, диалоги, форма заявки |
+| `apps/web/privacy.html`, `apps/web/consent.html`, `apps/web/user-agreement.html` | Юридические страницы |
+| `apps/web/assets/css/styles.css`, `apps/web/assets/js/main.js` | Стили и поведение страницы |
+| `apps/web/assets/js/catalog.js`, `images.js` | Автогенераты, руками не править |
+| `content/workshops.json` | Источник текстов, цен и тегов каталога |
+| `apps/web/assets/img/` | Собранные AVIF/WebP-варианты, JPEG для `og:image` |
+| `apps/api/` | Node-сервер и тесты (`apps/api/test/`) |
+| `apps/admin/`, `apps/worker/` | Появятся с мини-приложением и фоновыми задачами |
+| `packages/` | Общие контракты и домен, когда появится общий код |
 | `deploy/` | nginx-конфиг, выдача и продление TLS (Let's Encrypt) |
 | `tools/` | Генераторы изображений, каталога, фавиконов и регресс-тесты |
 | `docs/` | Документация; закрыта от веба |
 | `certs/`, `.env` | Локальные секреты и CA; в git не попадают |
 
-`docs/`, `tools/` и `server/` закрыты от веба своими `.htaccess` на Apache и
-deny-list в `server/app.js` — в Node также закрыты `deploy/`, `node_modules/`,
-`.env`, `.git` и служебные файлы.
+Публичный корень — `apps/web`. `docs/`, `tools/`, `apps/`, `content/`,
+`deploy/` лежат вне его. Дополнительно deny-list в `apps/api/app.js`
+закрывает служебные пути, `node_modules/`, `.env`, `.git`, PHP-исходники
+и резервные файлы.
 
 ## Frontend
 
 ### Каталог и фильтр
 
-Карточки мастер-классов статически лежат в `index.html`. Источник истины —
-`assets/data/workshops.json`; генератор — `tools/build-catalog.py`.
-`assets/js/catalog.js` — автогенерат, ручная правка затрётся.
+Карточки мастер-классов статически лежат в `apps/web/index.html`. Источник истины —
+`content/workshops.json`; генератор — `tools/build-catalog.py`.
+`apps/web/assets/js/catalog.js` — автогенерат, ручная правка затрётся.
 
 Фильтр `#workFilters` собирается из `newyear` и объединения `categories`
 карточек. Порядок кнопок: `newyear` → первые теги карточек → остальные теги →
@@ -136,7 +136,7 @@ JSON-LD не содержит `openingHours`, `geo` и `aggregateRating`: зна
 ### Новогодний слой
 
 Включён классом `ny` на `<html>`. Весь декор — `.ny`-правила в конце
-`assets/css/styles.css` и `aria-hidden`-узлы в `index.html`. Без класса
+`apps/web/assets/css/styles.css` и `aria-hidden`-узлы в `apps/web/index.html`. Без класса
 страница выглядит как обычная. Чтобы снять оформление, достаточно убрать
 `class="ny"` и поднять `styles.css?v=`; фильтр и обязательная категория
 `newyear` при этом остаются в данных.
@@ -144,7 +144,7 @@ JSON-LD не содержит `openingHours`, `geo` и `aggregateRating`: зна
 ## Контент и изображения
 
 ```bash
-python3 tools/build-adapted-images.py   # новые/заменённые фото -> assets/img/*, images.js
+python3 tools/build-adapted-images.py   # новые/заменённые фото -> apps/web/assets/img/*, images.js
 python3 tools/build-catalog.py          # workshops.json -> карточки, фильтр + catalog.js
 python3 tools/build-favicon.py          # после замены логотипа
 python3 tools/build-og-image.py         # после замены фото входа (og:image)
@@ -152,7 +152,7 @@ python3 tools/build-og-image.py         # после замены фото вх�
 
 `build-catalog.py` сам вызывает `wire-adapted-images.py`, отдельный запуск не
 нужен. Тексты, цены, порядок и теги мастер-классов правятся только в
-`assets/data/workshops.json`. Исходные фото в репозитории не хранятся — они
+`content/workshops.json`. Исходные фото в репозитории не хранятся — они
 лежат во внешнем архиве; подробности и особые случаи — в
 [`tools/README.md`](../tools/README.md).
 
@@ -160,7 +160,7 @@ python3 tools/build-og-image.py         # после замены фото вх�
 ~1.2 МБ. В репозитории лежат только собранные варианты и автогенераты.
 
 После правки `styles.css` / `main.js` / `images.js` нужно поднять `?v=` в
-`index.html`: на них годовой `immutable`-кэш. Сейчас: `styles.css` = 21,
+`apps/web/index.html`: на них годовой `immutable`-кэш. Сейчас: `styles.css` = 21,
 `main.js` = 22, `images.js` = 7. `catalog.js?v=` генератор обновляет сам.
 
 ## Запуск и проверки
@@ -195,7 +195,7 @@ node tools/tests/test-mobile-menu.mjs
 
 ## Правила правок
 
-1. Новые стили и скрипты — в `assets/css/styles.css` и `assets/js/main.js`.
+1. Новые стили и скрипты — в `apps/web/assets/css/styles.css` и `apps/web/assets/js/main.js`.
    Инлайн допустим только для feature-detect `html.js`, 3-секундного
    `reveal-fallback` и JSON-LD.
 2. В CSS — базовые правила, затем по одному блоку `@media` на брейкпоинт
@@ -206,7 +206,7 @@ node tools/tests/test-mobile-menu.mjs
    `workshops.json`, а не сгенерированные карточки. Порядок кнопок фильтра и
    дефолт — `DEFAULT_FILTER` в `tools/build-catalog.py`.
 6. После правки `styles.css` / `main.js` / `images.js` поднять `?v=` в
-   `index.html`; иначе годовой `immutable`-кэш держит старые файлы.
+   `apps/web/index.html`; иначе годовой `immutable`-кэш держит старые файлы.
 7. Перед коммитом — `npm test`, регресс-тесты и скриншоты
    1920/1280/768/390.
 

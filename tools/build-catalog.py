@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Статический каталог мастер-классов.
 
-Источник истины — assets/data/workshops.json. Скрипт:
-  1) рендерит карточки в index.html между маркерами <!--@catalog:start/end-->;
+Источник истины — content/workshops.json. Скрипт:
+  1) рендерит карточки в apps/web/index.html между маркерами <!--@catalog:start/end-->;
   2) рендерит панель фильтра между <!--@filters:start/end--> перед #cards;
   3) запускает wire-adapted-images.py, чтобы карточки получили <picture>;
-  4) пишет assets/js/catalog.js для модалки и обновляет ?v=<sha1> в index.html.
+  4) пишет apps/web/assets/js/catalog.js для модалки и обновляет ?v=<sha1> в index.html.
 
 Идемпотентен: повторный запуск даёт те же байты. При падении wire index.html
 восстанавливается из снимка, чтобы не оставить «голые» JPEG.
@@ -19,10 +19,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-INDEX = ROOT / "index.html"
-DATA = ROOT / "assets/data/workshops.json"
-MANIFEST = ROOT / "assets/img/manifest.json"
-CATALOG = ROOT / "assets/js/catalog.js"
+WEB = ROOT / "apps/web"
+INDEX = WEB / "index.html"
+DATA = ROOT / "content/workshops.json"
+MANIFEST = WEB / "assets/img/manifest.json"
+CATALOG = WEB / "assets/js/catalog.js"
 WIRE = ROOT / "tools/wire-adapted-images.py"
 
 START = "<!--@catalog:start-->"
@@ -159,7 +160,7 @@ def validate(data, manifest):
             fail(f"запись {n}: {w['image']} нет в assets/img/manifest.json")
         # Исходники в репозитории не хранятся — проверяем собранное превью.
         grid = entry.get("grid") or []
-        if not grid or not (ROOT / grid[0]["webp"]["path"]).is_file():
+        if not grid or not (WEB / grid[0]["webp"]["path"]).is_file():
             fail(f"запись {n}: нет превью для {w['image']} — запустите build-adapted-images.py")
     return workshops, categories
 

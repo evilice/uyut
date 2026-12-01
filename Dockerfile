@@ -1,6 +1,7 @@
 # Образ сайта «УЮТ»: Node отдаёт статику и /api, nginx проксирует.
-# В образ попадают только публичные файлы и server/*.js — секретов, PHP,
-# тестов и документации внутри нет. CA Минцифры монтируется compose'ом (certs/ в git нет).
+# В образ попадают только публичные файлы apps/web и apps/api/*.js — секретов,
+# тестов и документации внутри нет. CA Минцифры монтируется compose'ом
+# (certs/ в git нет).
 FROM node:22-alpine
 
 WORKDIR /app
@@ -8,10 +9,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY server/*.js ./server/
-COPY index.html consent.html privacy.html user-agreement.html \
-     favicon.ico favicon-32.png apple-touch-icon.png robots.txt sitemap.xml ./public/
-COPY assets/ ./public/assets/
+COPY apps/api/*.js ./server/
+COPY apps/web/ ./public/
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \

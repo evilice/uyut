@@ -1,5 +1,5 @@
 // Подмена global fetch для тестов max-cli (без реального MAX и без .env).
-// Запуск: node --import server/test/helpers/mock-max-fetch.mjs server/max-cli.js …
+// Запуск: node --import apps/api/test/helpers/mock-max-fetch.mjs apps/api/max-cli.js …
 // Сценарий — MOCK_MAX_SCENARIO; запрошенные URLs пишутся в MOCK_MAX_URL_LOG.
 import fs from 'node:fs';
 

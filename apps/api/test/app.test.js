@@ -1,6 +1,6 @@
 // Проверки HTTP-слоя: маршруты, статика и кэш, deny-list,
 // канонический путь, Origin, тело, конвейер заявки, rate limit, drain.
-// Тесты не импортируют server/index.js.
+// Тесты не импортируют apps/api/index.js.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -134,7 +134,8 @@ test('несуществующая статика → plain 404; POST /index.htm
 test('deny-list: служебные файлы и каталоги → 404', async () => {
   const denied = [
     '/docs/README.md', '/docs/README.md?x=1', '/tools/tests/test-form.mjs', '/server/app.js',
-    '/.env', '/.env.example', '/send.php', '/mail-settings.php', '/ИНСТРУКЦИЯ_REG_RU.txt',
+    '/apps/api/app.js', '/content/workshops.json',
+    '/.env', '/.env.example', '/send.php', '/mail-settings.php', '/any.php',
     '/package.json', '/package-lock.json', '/node_modules/sirv/index.js', '/deploy/release.sh',
     '/.git/config', '/secret.log', '/.hidden', '/backup.bak', '/dump.sql', '/site.yml',
     '/.gitignore', '/.htaccess', '/opencode.jsonc', '/README.md',

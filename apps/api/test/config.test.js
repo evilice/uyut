@@ -147,7 +147,7 @@ test('TRUST_PROXY: только точное "1"', () => {
 });
 
 test('.env.example не выглядит рабочим: maxConfigured === false', () => {
-  const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.env.example');
+  const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../.env.example');
   const env = {};
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
     const trimmed = line.trim();

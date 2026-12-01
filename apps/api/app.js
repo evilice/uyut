@@ -91,7 +91,7 @@ function clientIp(req, trustProxy) {
   return req.socket?.remoteAddress || 'unknown';
 }
 
-const DENY_PREFIXES = ['/docs', '/tools', '/server', '/node_modules', '/deploy', '/.git'];
+const DENY_PREFIXES = ['/apps', '/content', '/docs', '/tools', '/server', '/node_modules', '/deploy', '/.git'];
 const DENY_EXACT = new Set([
   '/.env',
   '/.gitignore',
@@ -101,11 +101,9 @@ const DENY_EXACT = new Set([
   '/opencode.json',
   '/opencode.jsonc',
   '/README.md',
-  '/send.php',
-  '/mail-settings.php',
-  '/ИНСТРУКЦИЯ_REG_RU.txt',
 ]);
-const DENY_EXT = /\.(log|bak|orig|save|swp|sql|ini|conf|sh|service|env|pem|key|crt|yml|yaml)$/i;
+// PHP в проекте больше нет; исходники скриптов не должны отдаваться даже как статика.
+const DENY_EXT = /\.(php|log|bak|orig|save|swp|sql|ini|conf|sh|service|env|pem|key|crt|yml|yaml)$/i;
 
 function isDenied(path) {
   if (DENY_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return true;

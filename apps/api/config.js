@@ -22,6 +22,8 @@ function readInt(env, name, fallback, min, max) {
 export function loadConfig(env = process.env) {
   const port = readInt(env, 'PORT', 3000, 1, 65535);
   const host = env.HOST || '127.0.0.1';
+  // PUBLIC_DIR задают npm-скрипты (apps/web) и docker-compose (/app/public);
+  // fallback на cwd оставлен для тестов и ручных запусков.
   const publicDir = env.PUBLIC_DIR || process.cwd();
   const nodeEnv = env.NODE_ENV || 'development';
 

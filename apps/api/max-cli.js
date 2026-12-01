@@ -10,7 +10,7 @@ const args = process.argv.slice(2);
 const command = args[0];
 
 if (!COMMANDS.has(command)) {
-  console.error('Использование: node server/max-cli.js <check|chat-id|send-test> [--chat-id <id>]');
+  console.error('Использование: node apps/api/max-cli.js <check|chat-id|send-test> [--chat-id <id>]');
   process.exit(1);
 }
 

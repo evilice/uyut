@@ -8,15 +8,15 @@ Node.js 20+ обслуживает статику и API в одном проц�
 
 | Файл | Ответственность |
 |---|---|
-| `server/index.js` | Bootstrap: конфиг, MAX-клиент, HTTP-сервер, сигналы |
-| `server/app.js` | Маршруты, статика, заголовки, Origin, тело, rate limit |
-| `server/config.js` | Чтение и валидация env на старте |
-| `server/validate.js` | Контракт полей, нормализация, тексты `422` |
-| `server/render.js` | Текст события для канала MAX |
-| `server/max.js` | Клиент MAX Bot API, очередь и ошибки |
-| `server/max-cli.js` | `max:check`, `max:chat-id`, `max:send-test` |
-| `server/time.js` | `Europe/Saratov` и форматирование дат |
-| `server/test/*.test.js` | `node:test`, без реального MAX и без `.env` |
+| `apps/api/index.js` | Bootstrap: конфиг, MAX-клиент, HTTP-сервер, сигналы |
+| `apps/api/app.js` | Маршруты, статика, заголовки, Origin, тело, rate limit |
+| `apps/api/config.js` | Чтение и валидация env на старте |
+| `apps/api/validate.js` | Контракт полей, нормализация, тексты `422` |
+| `apps/api/render.js` | Текст события для канала MAX |
+| `apps/api/max.js` | Клиент MAX Bot API, очередь и ошибки |
+| `apps/api/max-cli.js` | `max:check`, `max:chat-id`, `max:send-test` |
+| `apps/api/time.js` | `Europe/Saratov` и форматирование дат |
+| `apps/api/test/*.test.js` | `node:test`, без реального MAX и без `.env` |
 
 ESM, без сборки фронтенда. Единственная зависимость — `sirv` (статика); MAX
 Bot API вызывается встроенным `fetch`.
@@ -38,7 +38,7 @@ Bot API вызывается встроенным `fetch`.
 
 ## Статика и безопасность
 
-Стартовая директория — `PUBLIC_DIR` (по умолчанию текущий каталог). Отдаёт
+Стартовая директория — `PUBLIC_DIR` (локально `apps/web`, в Docker `/app/public`). Отдаёт
 `sirv`; 404 — plain text `404 Not found`.
 
 Кэш:
@@ -51,13 +51,12 @@ Bot API вызывается встроенным `fetch`.
 
 Deny-list возвращает `404` до `sirv`. Закрыты:
 
-- префиксы `/docs`, `/tools`, `/server`, `/node_modules`, `/deploy`, `/.git`;
+- префиксы `/apps`, `/content`, `/docs`, `/tools`, `/server`, `/node_modules`, `/deploy`, `/.git`;
 - `/.env`, `/.env.*`, `/.gitignore`, `/.htaccess`, `/package.json`,
-  `/package-lock.json`, `/opencode.json`, `/opencode.jsonc`, `/README.md`,
-  `/send.php`, `/mail-settings.php`, `/ИНСТРУКЦИЯ_REG_RU.txt`;
-- расширения `*.log`, `*.bak`, `*.orig`, `*.save`, `*.swp`, `*.sql`, `*.ini`,
-  `*.conf`, `*.sh`, `*.service`, `*.env`, `*.pem`, `*.key`, `*.crt`, `*.yml`,
-  `*.yaml`;
+  `/package-lock.json`, `/opencode.json`, `/opencode.jsonc`, `/README.md`;
+- расширения `*.php`, `*.log`, `*.bak`, `*.orig`, `*.save`, `*.swp`, `*.sql`,
+  `*.ini`, `*.conf`, `*.sh`, `*.service`, `*.env`, `*.pem`, `*.key`, `*.crt`,
+  `*.yml`, `*.yaml`;
 - dot-сегменты, кроме `/.well-known/`.
 
 Путь канонизируется: `//` в начале → `404`; `decodeURIComponent` один раз;
@@ -328,7 +327,7 @@ Health не пингует MAX и не раскрывает токен/chat id. 
 | `PORT` | `3000` | 1–65535 | Порт Node |
 | `HOST` | `127.0.0.1` | — | Bind; в Docker `0.0.0.0` |
 | `SITE_ORIGIN` | — | URL | Разрешённый Origin; в production обязателен `https` |
-| `PUBLIC_DIR` | текущий каталог | — | Корень статики |
+| `PUBLIC_DIR` | `process.cwd()` (локально задаётся `apps/web`) | — | Корень статики |
 | `NODE_ENV` | `development` | — | `production` включает строгий Origin |
 | `MAX_BOT_TOKEN` | — | непустой, без `\r`/`\n` | Токен бота |
 | `MAX_CHAT_ID` | — | int64 строкой | ID канала/чата |
@@ -412,7 +411,7 @@ npm run max:send-test    # «Проверка связи УЮТ» в канал
   `is_admin` и право `write` (в старом API — `post_edit_delete_message`).
   Без `MAX_CHAT_ID` проверяется только профиль. Токен не печатается.
 - `max:send-test` отправляет фиксированный текст без PII. Можно указать
-  другой канал: `node server/max-cli.js send-test --chat-id <id>`.
+  другой канал: `node apps/api/max-cli.js send-test --chat-id <id>`.
 - Ошибки: `401` — токен отозван/неверен; `403` — бот не администратор;
   `404` — неверный `MAX_CHAT_ID`. Бот должен быть администратором канала с
   правом публикации, канал — приватным.
@@ -420,7 +419,7 @@ npm run max:send-test    # «Проверка связи УЮТ» в канал
 ## Тесты
 
 ```bash
-npm test            # node --test server/test/*.test.js
+npm test            # node --test apps/api/test/*.test.js
 TZ=UTC npm test     # проверка независимости дат от TZ
 ```
 

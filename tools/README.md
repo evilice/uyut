@@ -1,20 +1,20 @@
 # Генерация адаптивных картинок
 
-Папка закрыта от веб-доступа (`tools/.htaccess` → 403). Скрипты запускаются на машине
-разработчика, результат коммитится/загружается на хостинг как часть `assets/`.
+Папка лежит вне публичного корня `apps/web`; скрипты запускаются на машине
+разработчика, результат коммитится/загружается на хостинг как часть `apps/web/assets/`.
 
 ## Исходники
 
 Исходные фото в репозитории и на сайте **не хранятся** — они лежат во внешнем архиве.
-В git и в публичной раздаче остаются только готовые варианты `assets/img/…` и данные
+В git и в публичной раздаче остаются только готовые варианты `apps/web/assets/img/…` и данные
 карточек. Для полной пересборки нужные исходники возвращают из архива в пути, указанные
-в `TABLE` (`assets/master-classes-jpeg/…`, `assets/embedded/…`,
-`assets/newyear/…` и т.д.); после сборки
+в `TABLE` (`apps/web/assets/master-classes-jpeg/…`, `apps/web/assets/embedded/…`,
+`apps/web/assets/newyear/…` и т.д.); после сборки
 их можно снова убрать. Если исходники лежат в одном каталоге вне проекта, копировать их
 внутрь не нужно: `--source-dir` найдёт недостающие файлы по имени. Эти пути перечислены
 в `.gitignore` и `.dockerignore`.
 
-`assets/data/workshops.json` — наоборот, источник текстов карточек и хранится в
+`content/workshops.json` — наоборот, источник текстов карточек и хранится в
 репозитории; он нужен только сборке и в публичную раздачу не попадает.
 
 ## Когда запускать
@@ -23,7 +23,7 @@
 гостей, обновили сертификат). Сначала верните изменённые исходники из архива, затем:
 
 ```bash
-python3 tools/build-adapted-images.py    # перекодирует assets/img/*, пишет images.js
+python3 tools/build-adapted-images.py    # перекодирует apps/web/assets/img/*, пишет images.js
 python3 tools/build-catalog.py           # карточки из workshops.json + сам вызывает wire
 ```
 
@@ -34,8 +34,8 @@ python3 tools/build-catalog.py           # карточки из workshops.json 
 python3 tools/build-adapted-images.py --source-dir ~/Downloads --only guests
 ```
 
-`build-catalog.py` обязателен: он рендерит статические карточки и `assets/js/catalog.js`
-из `assets/data/workshops.json`, а затем сам запускает `wire-adapted-images.py`, чтобы
+`build-catalog.py` обязателен: он рендерит статические карточки и `apps/web/assets/js/catalog.js`
+из `content/workshops.json`, а затем сам запускает `wire-adapted-images.py`, чтобы
 карточки получили `<picture>`. Отдельный `wire` после него не нужен.
 
 ### Фильтр каталога
@@ -62,7 +62,7 @@ python3 tools/build-adapted-images.py --source-dir ~/Downloads --only guests
   отсутствие активной кнопки на сервере.
 
 Когда новогодние карточки появились, дефолт переключается так: в
-`tools/build-catalog.py` заменить `DEFAULT_FILTER` и перегенерировать `index.html`.
+`tools/build-catalog.py` заменить `DEFAULT_FILTER` и перегенерировать `apps/web/index.html`.
 Сейчас выбрано `newyear`; ожидания числа карточек и активной кнопки в
 `test-catalog.mjs` вычисляются из `data-tags` и `data-default-filter`. Заглушка
 `#workEmpty` остаётся в разметке, хотя при непустых `newyear`-карточках через
@@ -82,11 +82,11 @@ python3 tools/build-adapted-images.py --emit-only
    по этому пути или положить в каталог для `--source-dir`. Ширины «красивыми числами»
    не брать: вариант = css-ширина бокса × DPR, и если посчитать меньше, картинка в
    карточке или галерее мыльнее, если больше — просто тяжелее.
-2. Поднять `?v=` у `styles.css`, `main.js`, `images.js` в `index.html`: на них
+2. Поднять `?v=` у `styles.css`, `main.js`, `images.js` в `apps/web/index.html`: на них
    `Cache-Control: immutable, max-age=31536000`, без bump посетители с тёплым кэшем будут
    видеть старые файлы.
-3. Тексты, цены и порядок мастер-классов — только в `assets/data/workshops.json`, затем
-   `python3 tools/build-catalog.py`. Карточки в `index.html` и `assets/js/catalog.js` —
+3. Тексты, цены и порядок мастер-классов — только в `content/workshops.json`, затем
+   `python3 tools/build-catalog.py`. Карточки в `apps/web/index.html` и `apps/web/assets/js/catalog.js` —
    автогенерат; ручная правка затрётся.
 
 ## Иконки сайта (favicon)
@@ -95,10 +95,10 @@ python3 tools/build-adapted-images.py --emit-only
 python3 tools/build-favicon.py    # favicon.ico, favicon-32.png, apple-touch-icon.png
 ```
 
-Запускать только после замены логотипа `assets/logo-original-crop.jpg` — исходник скрипт
+Запускать только после замены логотипа `apps/web/assets/logo-original-crop.jpg` — исходник скрипт
 не меняет. Из логотипа берётся буква «У» (`GLYPH_BOX`), фон и золото — замеренные цвета
 бренда; полный знак в 16–32 px нечитаем. Скрипт сам ничего не подключает: `<link>` живут
-в `<head>` `index.html` и правятся руками только при смене набора файлов.
+в `<head>` `apps/web/index.html` и правятся руками только при смене набора файлов.
 
 Файлы лежат в корне с постоянными именами и кэшируются на 30 дней (`Cache-Control`
 из `.htaccess` перекрывает годовой `Expires` для `image/x-icon`). Поэтому после замены
@@ -108,11 +108,11 @@ python3 tools/build-favicon.py    # favicon.ico, favicon-32.png, apple-touch-ico
 ## Превью ссылки (og:image)
 
 ```bash
-python3 tools/build-og-image.py   # assets/img/og/og-1200x630-entrance.jpg
+python3 tools/build-og-image.py   # apps/web/assets/img/og/og-1200x630-entrance.jpg
 ```
 
 Источник — та же фотография входа, что и в блоке «Наш вход»
-(`assets/about/entrance.jpg`): на фото уже есть название и перечень услуг, поэтому
+(`apps/web/assets/about/entrance.jpg`): на фото уже есть название и перечень услуг, поэтому
 текст поверх не рисуется. Кроп 1920×1008 от `y=180`, даунскейл до 1200×630 JPEG q88,
 ~126 КБ. Адаптивный конвейер (`build-adapted-images.py`) сюда не подходит: мессенджеры
 не читают `srcset`, а WebP/AVIF в превью поддерживаются не везде — нужен один обычный
@@ -141,6 +141,6 @@ Telegram и VK кэшируют превью по адресу, старую к�
 ## Результат на 2026-11-21
 
 Загружаемый вес картинок главной: **21.4 МБ → ~1.0–1.25 МБ** (замер по `currentSrc`
-выбранных файлов, 1920/DPR2 и 390/DPR3). На хостинге `assets/img` занимает 5.8 МБ.
+выбранных файлов, 1920/DPR2 и 390/DPR3). На хостинге `apps/web/assets/img` занимает 5.8 МБ.
 Исходники в репозиторий не входят: их постоянная копия — внешний архив. В git лежат
-только собранные варианты `assets/img` и автогенераты.
+только собранные варианты `apps/web/assets/img` и автогенераты.

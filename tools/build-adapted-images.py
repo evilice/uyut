@@ -30,6 +30,7 @@ from pathlib import Path
 from PIL import Image, ImageCms, ImageOps
 
 ROOT = str(Path(__file__).resolve().parents[1])
+WEB = os.path.join(ROOT, "apps/web")
 OUT = "assets/img"
 WEBP_Q, WEBP_M, AVIF_Q = 78, 6, 45
 
@@ -104,7 +105,7 @@ def encode(im, w, out_dir, base):
                       ("avif", lambda p: resized.save(p, "AVIF", quality=AVIF_Q))):
         path = f"{out_dir}/{base}-{w}.{ext}"
         save(path)
-        res[ext] = {"path": os.path.relpath(path, ROOT), "bytes": os.path.getsize(path),
+        res[ext] = {"path": os.path.relpath(path, WEB), "bytes": os.path.getsize(path),
                     "w": w, "h": h}
     return res
 
@@ -130,15 +131,15 @@ def emit_js_map(manifest):
     js = ("// Автогенерат tools/build-adapted-images.py — руками не править, перезапустить скрипт.\n"
           "window.IMG_VARIANTS = "
           + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n")
-    with open(os.path.join(ROOT, "assets/js/images.js"), "w", encoding="utf-8") as f:
+    with open(os.path.join(WEB, "assets/js/images.js"), "w", encoding="utf-8") as f:
         f.write(js)
-    return os.path.getsize(os.path.join(ROOT, "assets/js/images.js"))
+    return os.path.getsize(os.path.join(WEB, "assets/js/images.js"))
 
 
 def resolve_source(src, source_dir):
     """Путь TABLE в репозитории, иначе одноимённый файл в --source-dir.
     Так исходники можно держать вне проекта и не копировать их внутрь."""
-    local = os.path.join(ROOT, src)
+    local = os.path.join(WEB, src)
     if os.path.exists(local):
         return local
     if source_dir:
@@ -159,7 +160,7 @@ def main():
                              "остальные записи manifest.json сохраняются")
     args = parser.parse_args()
 
-    manifest_path = os.path.join(ROOT, OUT, "manifest.json")
+    manifest_path = os.path.join(WEB, OUT, "manifest.json")
     if args.emit_only:
         prev = json.load(open(manifest_path, encoding="utf-8"))
         print(f"images.js: {emit_js_map(prev)/1024:.1f} КБ, записей {len(prev)}")
@@ -206,7 +207,7 @@ def main():
             for src in sources:
                 manifest[src] = prev[src]
             continue
-        out_dir = os.path.join(ROOT, OUT, group)
+        out_dir = os.path.join(WEB, OUT, group)
         os.makedirs(out_dir, exist_ok=True)
         for src, (css_max, css_mobile) in sources.items():
             abspath = resolved[(group, src)]
@@ -233,7 +234,7 @@ def main():
             del entry["variants"]
             manifest[src] = entry
 
-    with open(os.path.join(ROOT, OUT, "manifest.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(WEB, OUT, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
     print(f"images.js: {emit_js_map(manifest)/1024:.1f} КБ")
     print(f"исходники {tot_in/1048576:.1f} МБ → webp всех вариантов {tot_webp/1048576:.1f} МБ, "

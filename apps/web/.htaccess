@@ -3,16 +3,16 @@ Options -Indexes
 # --- Исходники фото и данные сборки не публикуются ---
 # В репозитории их нет; правило закрывает старые копии, оставшиеся на хостинге.
 <IfModule mod_alias.c>
-    RedirectMatch 404 ^/assets/(?:master-classes-jpeg|embedded|about|guests|data)(?:/|$)
+    RedirectMatch 404 ^/assets/(?:master-classes-jpeg|embedded|about|guests)(?:/|$)
 </IfModule>
 <FilesMatch "^(?:gift-certificate-original|logo-original-(?:crop|full)|workshop-(?:facade|sign))\.jpg$">
     Require all denied
 </FilesMatch>
 
-# --- Конфигурация почты не должна читаться извне ---
-<Files "mail-settings.php">
+# --- PHP в проекте не используется: исходники не отдаём ---
+<FilesMatch "\.php$">
     Require all denied
-</Files>
+</FilesMatch>
 
 # --- Служебные файлы, резервные копии, инструкции ---
 # Обычные .txt не блокируем целиком, чтобы robots.txt остался доступен роботу.
@@ -22,11 +22,7 @@ Options -Indexes
 <FilesMatch "\.(?:bak|old|orig|save|swp|sql|ini|conf|sh)$">
     Require all denied
 </FilesMatch>
-# Файл инструкции для REG.RU не должен отдаваться посетителям
-<FilesMatch "^ИНСТРУКЦИЯ.*\.txt$">
-    Require all denied
-</FilesMatch>
-# Скрипты сборки закрывает tools/.htaccess (DirectoryMatch в per-dir конфиге запрещён)
+# Скрипты сборки лежат вне публичного корня (tools/), отдельное правило не нужно.
 
 <IfModule mod_headers.c>
     Header always set X-Content-Type-Options "nosniff"
@@ -69,12 +65,8 @@ Options -Indexes
     <FilesMatch "\.(?:jpe?g|png|webp|avif|gif|svg|ico)$">
         Header set Cache-Control "public, max-age=2592000"
     </FilesMatch>
-    # HTML и PHP — с ревалидацией, чтобы правки были видны сразу
-    <FilesMatch "\.(?:html|php)$">
+    # HTML — с ревалидацией, чтобы правки были видны сразу
+    <FilesMatch "\.html$">
         Header set Cache-Control "no-cache"
     </FilesMatch>
-    # Ответ формы не кэшируем никогда
-    <Files "send.php">
-        Header set Cache-Control "no-store"
-    </Files>
 </IfModule>

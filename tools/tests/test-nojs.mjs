@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { withBrowser } from './cdp.mjs';
 
-const DATA = JSON.parse(readFileSync(new URL('../../assets/data/workshops.json', import.meta.url), 'utf8'));
+const DATA = JSON.parse(readFileSync(new URL('../../content/workshops.json', import.meta.url), 'utf8'));
 const N = DATA.workshops.length;
 const fails = [];
 const check = (name, ok, detail = '') => {

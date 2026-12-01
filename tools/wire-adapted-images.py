@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Подключает assets/img/* к index.html (часть «wire»).
+Подключает apps/web/assets/img/* к apps/web/index.html (часть «wire»).
 
 Идемпотентен: повторный запуск сначала снимает предыдущую обёртку по маркеру
 <!--@adapted --> и ставит новую, поэтому <picture> не удваиваются.
@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 
 ROOT = str(Path(__file__).resolve().parents[1])
+WEB = str(Path(ROOT) / "apps/web")
 
 # sizes = измеренные css-ширины бокса по диапазонам вьюпорта (per-image.mjs @1920/1280/760/390)
 SIZES = {
@@ -102,8 +103,8 @@ def unwrap(s):
 
 
 def main():
-    manifest = json.load(open(f"{ROOT}/assets/img/manifest.json", encoding="utf-8"))
-    p = f"{ROOT}/index.html"
+    manifest = json.load(open(f"{WEB}/assets/img/manifest.json", encoding="utf-8"))
+    p = f"{WEB}/index.html"
     src_html = unwrap(open(p, encoding="utf-8").read())
 
     wrapped, skipped = [], []

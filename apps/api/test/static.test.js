@@ -35,7 +35,6 @@ const FILES = {
   'README.md': 'readme',
   'send.php': '<?php',
   'mail-settings.php': '<?php',
-  'ИНСТРУКЦИЯ_REG_RU.txt': 'instr',
   'error.log': 'log',
   'backup.bak': 'bak',
   'old.orig': 'orig',
@@ -104,10 +103,11 @@ test('production-кэш: CSS ?v=15 immutable, картинка 30 дней, HTML
 });
 
 const DENIED = [
-  '/docs/README.md', '/tools/test.mjs', '/server/app.js', '/node_modules/pkg/index.js',
+  '/docs/README.md', '/tools/test.mjs', '/server/app.js', '/apps/api/app.js',
+  '/content/workshops.json', '/node_modules/pkg/index.js',
   '/deploy/uyut.env.example', '/deploy/uyut-api@.service', '/.env', '/.env.production',
   '/.gitignore', '/.htaccess', '/package.json', '/package-lock.json', '/opencode.jsonc',
-  '/README.md', '/send.php', '/mail-settings.php', '/ИНСТРУКЦИЯ_REG_RU.txt',
+  '/README.md', '/send.php', '/mail-settings.php',
   '/error.log', '/backup.bak', '/old.orig', '/save.save', '/swap.swp', '/dump.sql',
   '/local.ini', '/app.conf', '/script.sh',
 ];

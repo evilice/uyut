@@ -8,8 +8,8 @@
 
 | Файл | Назначение |
 |---|---|
-| `Dockerfile` | Образ `node:22-alpine`: `server/*.js` и публичные файлы |
-| `.dockerignore` | Не пускает в образ секреты, CA, тесты, docs, tools, legacy PHP |
+| `Dockerfile` | Образ `node:22-alpine`: `apps/api/*.js` и публичные файлы |
+| `.dockerignore` | Не пускает в образ секреты, CA, тесты, docs, tools |
 | `docker-compose.yml` | Сервисы `nginx`, `app`, `certbot`, healthcheck, монтирование CA и TLS |
 | `deploy/nginx.conf` | `:80` → ACME/redirect, `:443` TLS, reverse proxy, JSON-ошибки API, перезапись `X-Forwarded-For` |
 | `deploy/init-letsencrypt.sh` | Первичная выдача сертификата Let's Encrypt и запуск HTTPS |
@@ -58,9 +58,9 @@ nginx. Повторный запуск безопасен — существую
 
 - `docker compose ps` — `app` healthy, наружу только nginx `:80` и `:443`;
 - `curl -I http://<host>/` → `301` на `https://uyutengels.ru/`;
-- `curl -I https://uyutengels.ru/` → `200` и `index.html`;
+- `curl -I https://uyutengels.ru/` → `200` и `apps/web/index.html`;
 - `/api/health` → `200`, `maxConfigured: true`;
-- `/docs`, `/tools`, `.env`, `send.php`, `mail-settings.php` → `404`;
+- `/docs`, `/tools`, `.env`, `*.php` → `404`;
 - ошибки API `400/403/405/413/415/422` — JSON, не HTML;
 - остановленный `app` → `POST /api/feedback` → `503` JSON.
 
@@ -90,7 +90,7 @@ HTTPS. Если проверять через compose, валидная заяв
 ## nginx
 
 - Все запросы, включая статику, проксируются в Node. Кэш, deny-list, MIME,
-  404/405 живут только в `server/app.js` и в nginx не дублируются.
+  404/405 живут только в `apps/api/app.js` и в nginx не дублируются.
 - `client_max_body_size 64k`: Node сам проверяет 32 КБ и отвечает JSON.
 - `error_page 413` и `502/504` отдают JSON по контракту API.
 - `X-Forwarded-For` **перезаписывается** `$remote_addr`, а не дополняется:
@@ -228,16 +228,16 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
 
    | Что изменилось | Что делать |
    |---|---|
-   | `server/*.js`, `package.json`, `package-lock.json`, `Dockerfile` | пересобрать `app` |
-   | `index.html`, `assets/**`, `privacy.html`, `consent.html`, `user-agreement.html` | пересобрать `app` |
+   | `apps/api/*.js`, `package.json`, `package-lock.json`, `Dockerfile` | пересобрать `app` |
+   | `apps/web/index.html`, `apps/web/assets/**`, `apps/web/privacy.html`, `apps/web/consent.html`, `apps/web/user-agreement.html` | пересобрать `app` |
    | `deploy/nginx.conf`, `docker-compose.yml` | пересоздать `nginx` (и `app`, если менялись env/образ) |
    | только `.env` | пересоздать `app` |
    | `certs/russian_trusted.pem` | пересоздать `app` |
    | `docs/`, `tools/`, `deploy/*.sh` | деплой не нужен |
 
-   Статика и `server/*.js` **вшиты в образ `app`** (`Dockerfile` копирует их
-   в `/app/public` и `/app/server`). Поэтому правки `index.html` или
-   `assets/**` без пересборки `app` на сайте не появятся.
+   Статика и `apps/api/*.js` **вшиты в образ `app`** (`Dockerfile` копирует их
+   в `/app/public` и `/app/server`). Поэтому правки `apps/web/index.html` или
+   `apps/web/assets/**` без пересборки `app` на сайте не появятся.
 
 3. Пересобрать `app`, если менялись код, статика или зависимости:
 
@@ -303,7 +303,7 @@ drain-протокола. Цена — несколько секунд прос�
 `load metadata for docker.io/library/node:22-alpine: DeadlineExceeded` — это
 проблема сети/Docker Hub, а не кода. Проверить `docker image ls node:22-alpine`
 и повторить сборку; для правок только в nginx/compose пересборка не нужна.
-PHP-rollback не восстанавливает доставку заявок: старый шлюз закрыт.
+PHP-путь для отката больше не существует: форма работает только через Node/MAX, откат — по тегу образа `app`.
 
 ## Staging
 
@@ -325,22 +325,17 @@ staging-страницы. Только после этого — production.
 
 1. DNS: `A` для `uyutengels.ru` и `www` → IP VPS; `AAAA` удалить, если у
    VPS нет IPv6. Дождаться истечения TTL старых записей.
-2. Не трогать live Apache/PHP-корень. Поднять compose на VPS рядом,
-   заполнить `.env` (`SITE_ORIGIN=https://uyutengels.ru`,
-   `NODE_ENV=production`).
+2. Поднять compose на VPS рядом, заполнить `.env`
+   (`SITE_ORIGIN=https://uyutengels.ru`, `NODE_ENV=production`).
 3. Проверить health, `max:check`, `max:send-test` в **тестовый** канал.
 4. Убедиться, что `80`/`443` свободны, и выполнить
-   `./deploy/init-letsencrypt.sh`. При ошибке — вернуть Apache.
+   `./deploy/init-letsencrypt.sh`.
 5. Smoke на production: `http → https`, `www → apex`, три режима формы,
    ошибки API, статика.
 6. Отправить тестовое событие в **канал руководителя** и убедиться, что оно
    пришло.
-7. Юридические тексты `privacy.html`/`consent.html` подтверждены владельцем
-   2026-11-29; перед cutover проверить, что они описывают передачу через MAX,
-   а не `send.php`/почту.
-8. Только после успешного smoke удалить `server/legacy/send.php`,
-   `mail-settings.php`, корневой `.htaccess`, `ИНСТРУКЦИЯ_REG_RU.txt`.
-   Apache больше не раздаёт статику.
+7. Юридические тексты `apps/web/privacy.html`/`apps/web/consent.html` подтверждены владельцем
+   2026-11-29; они описывают передачу через MAX.
 
 ## Мониторинг и логи
 
@@ -364,14 +359,14 @@ docker compose ps
 - Если понадобится хранение заявок, это отдельный сервис `db` (postgres +
   том, без портов наружу), `DATABASE_URL` только у `app`. Потребуется
   изменить контракт (хранение ПДн) и согласовать новые формулировки
-  `privacy.html`/`consent.html`.
+  `apps/web/privacy.html`/`apps/web/consent.html`.
 
 ## Проверено локально (2026-11-29)
 
 Образ `uyut-app:smoke` собран из текущего дерева; на тот момент (без TLS)
 `docker compose up -d` — `app` healthy, наружу только nginx `:80`. Проверено: `/` и `/api/health` →
-`200` (`maxConfigured: true`); исходники и `assets/data` в образ не попали;
-`/docs`, `/tools`, `.env`, `send.php`, `mail-settings.php`, исходники → `404`;
+`200` (`maxConfigured: true`); исходники и `content` в образ не попали;
+`/docs`, `/tools`, `.env`, `*.php`, исходники → `404`;
 API — `400/403/405/413/415/422` JSON; остановленный `app` → `503` JSON.
 `max:check` с реальным токеном: бот и канал доступны, `is_admin: true`.
 

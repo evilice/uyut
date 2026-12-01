@@ -12,9 +12,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const exec = promisify(execFile);
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const helper = path.join(root, 'server/test/helpers/mock-max-fetch.mjs');
-const cli = path.join(root, 'server/max-cli.js');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const helper = path.join(root, 'apps/api/test/helpers/mock-max-fetch.mjs');
+const cli = path.join(root, 'apps/api/max-cli.js');
 const TOKEN = 'test-token-secret';
 
 async function runCli(args, scenario, { chatId = '-123', token = TOKEN, urlLog } = {}) {

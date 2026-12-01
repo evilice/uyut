@@ -4,13 +4,13 @@
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
-    "start": "node server/index.js",
-    "start:local": "bash -c 'set -a; . ./.env; set +a; exec node server/index.js'",
-    "dev": "bash -c 'set -a; . ./.env; set +a; exec node --watch server/index.js'",
-    "test": "node --test server/test/*.test.js",
-    "max:check": "bash -c 'set -a; . ./.env; set +a; exec node server/max-cli.js check'",
-    "max:chat-id": "bash -c 'set -a; . ./.env; set +a; exec node server/max-cli.js chat-id'",
-    "max:send-test": "bash -c 'set -a; . ./.env; set +a; exec node server/max-cli.js send-test'"
+    "start": "PUBLIC_DIR=apps/web node apps/api/index.js",
+    "start:local": "bash -c 'set -a; . ./.env; set +a; PUBLIC_DIR=apps/web exec node apps/api/index.js'",
+    "dev": "bash -c 'set -a; . ./.env; set +a; PUBLIC_DIR=apps/web exec node --watch apps/api/index.js'",
+    "test": "node --test apps/api/test/*.test.js",
+    "max:check": "bash -c 'set -a; . ./.env; set +a; exec node apps/api/max-cli.js check'",
+    "max:chat-id": "bash -c 'set -a; . ./.env; set +a; exec node apps/api/max-cli.js chat-id'",
+    "max:send-test": "bash -c 'set -a; . ./.env; set +a; exec node apps/api/max-cli.js send-test'"
   },
   "dependencies": {
     "sirv": "^3.0.2"
