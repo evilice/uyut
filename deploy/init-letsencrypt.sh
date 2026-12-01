@@ -87,8 +87,11 @@ else
   DUMMY_CERT=0
 fi
 
-echo "==> Сборка app и запуск nginx"
-compose up -d --build nginx
+echo "==> Запуск nginx"
+# Без --build: изменения только в nginx/compose, образ app уже собран.
+# Если образа app нет, compose соберёт его сам; --build здесь лишь заставляет
+# BuildKit ходить в Docker Hub за метаданными base-образа.
+compose up -d --force-recreate nginx
 
 echo "==> Ожидание HTTP :80"
 ready=0
