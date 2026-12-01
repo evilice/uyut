@@ -15,6 +15,10 @@ npm-debug.log*
 # Локальный CA Минцифры для TLS к MAX; в продакшене /etc/uyut/certs
 certs/
 
+# TLS: сертификаты Let's Encrypt и ACME-челленджи не коммитим
+deploy/letsencrypt/
+deploy/certbot-www/
+
 # Исходные фото: хранятся во внешнем архиве, в репозитории и на сайте не нужны.
 # На время пересборки превью их возвращают в эти пути (см. tools/README.md).
 /assets/master-classes-jpeg/
