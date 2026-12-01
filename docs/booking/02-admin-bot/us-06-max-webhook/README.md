@@ -20,8 +20,9 @@
 
 - endpoint `POST /api/v1/max/webhook`;
 - проверка `X-Max-Bot-Api-Secret`;
-- типы событий: `message_created`, `message_callback`, `message_edited`,
-  `bot_added`, `bot_removed`, `bot_admin_permissions_changed`;
+- типы событий: `message_created`, `message_callback`, `bot_added`,
+  `bot_removed`, `bot_admin_permissions_changed`; правки и комментарии в первом
+  релизе игнорируются;
 - идемпотентное сохранение update по уникальному ID;
 - быстрый ответ `200` и асинхронная обработка worker;
 - подписка на webhook и проверка её состояния;
@@ -52,6 +53,8 @@
 
 `max_updates` (`update_id`, `type`, `payload`, `received_at`, `processed_at`,
 `status`), `max_subscription` (URL, types, secret version, checked_at).
+`payload` хранится 7 дней и затем очищается; `update_id` для идемпотентности
+хранится отдельно дольше.
 
 ## Сценарии / Acceptance criteria
 
@@ -84,12 +87,22 @@
 статус подписки, количество `401`. Алерт, если webhook не получает события
 дольше заданного порога.
 
+## Решения
+
+- Рабочий чат — приватная группа MAX; канал используется только для
+  трансляции.
+
+## Решения
+
+- Подписка создаётся и обновляется идемпотентным deploy-скриптом/CLI.
+- Сырые update хранятся 7 дней, затем удаляются; `update_id` — отдельно.
+- Обрабатываем только новые сообщения и bot-события; `message_edited` и
+  `comment_created` игнорируем.
+- Рабочий чат — приватная группа; канал только для трансляции.
+
 ## Открытые вопросы
 
-- Кто и как создаёт/обновляет подписку: deploy-скрипт или вручную?
-- Какой срок хранения сырых update?
-- Нужно ли принимать `message_edited` и `comment_created`?
-- Рабочий чат — группа или канал?
+Нет.
 
 ## Области для декомпозиции
 
