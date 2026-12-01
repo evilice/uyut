@@ -55,7 +55,24 @@ esac
 
 mkdir -p "$LE_DIR" "$WEBROOT_DIR"
 
-if [ ! -s "$LE_DIR/live/$CERT_NAME/fullchain.pem" ] || [ ! -s "$LE_DIR/live/$CERT_NAME/privkey.pem" ]; then
+# Настоящий сертификат — только если certbot им управляет (есть renewal conf).
+# Иначе live/ может быть временным self-signed или остатком прерванной выдачи;
+# certbot на таком каталоге падает с «live directory exists».
+HAVE_CERT=0
+if [ -s "$LE_DIR/renewal/$CERT_NAME.conf" ] \
+  && [ -s "$LE_DIR/live/$CERT_NAME/fullchain.pem" ] \
+  && [ -s "$LE_DIR/live/$CERT_NAME/privkey.pem" ]; then
+  HAVE_CERT=1
+fi
+
+if [ "$HAVE_CERT" = "0" ]; then
+  echo "==> Удаление неуправляемых остатков сертификата"
+  compose run --rm --entrypoint sh certbot -c "
+    rm -rf /etc/letsencrypt/live/$CERT_NAME \
+           /etc/letsencrypt/archive/$CERT_NAME \
+           /etc/letsencrypt/renewal/$CERT_NAME.conf
+  "
+
   echo "==> Временный self-signed сертификат, чтобы nginx запустился"
   compose run --rm --entrypoint sh certbot -c "
     set -e
