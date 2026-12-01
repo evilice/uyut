@@ -74,12 +74,19 @@ echo "==> Сборка app и запуск nginx"
 compose up -d --build nginx
 
 echo "==> Ожидание HTTP :80"
+ready=0
 for _ in $(seq 1 30); do
   if curl -fsS -o /dev/null --max-time 2 http://127.0.0.1/; then
+    ready=1
     break
   fi
   sleep 1
 done
+if [ "$ready" != "1" ]; then
+  echo "ОШИБКА: nginx не отвечает на :80. Логи:" >&2
+  compose logs --tail=50 nginx >&2 || true
+  exit 1
+fi
 
 if [ "$DUMMY_CERT" = "1" ]; then
   echo "==> Удаление временного сертификата"
