@@ -207,27 +207,103 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
 
 Подробности API и очереди — в [`backend.md`](backend.md#клиент-max).
 
-## Релиз и rollback
+## Обновление production после git push
 
-```bash
-IMAGE_TAG=<sha> docker compose build app
-IMAGE_TAG=<sha> docker compose up -d --no-deps app
-```
+Рабочая копия на VDS — `/srv/uyut` (в примерах ниже `<project-dir>`).
+Порядок:
+
+1. Забрать изменения и убедиться, что рабочая копия чистая:
+
+   ```bash
+   cd /<project-dir>
+   git status
+   git pull
+   git log -1 --oneline
+   ```
+
+   `.env`, `certs/`, `deploy/letsencrypt/` — локальные и в git не входят;
+   `git pull` их не трогает.
+
+2. Понять, что именно пересобирать:
+
+   | Что изменилось | Что делать |
+   |---|---|
+   | `server/*.js`, `package.json`, `package-lock.json`, `Dockerfile` | пересобрать `app` |
+   | `index.html`, `assets/**`, `privacy.html`, `consent.html`, `user-agreement.html` | пересобрать `app` |
+   | `deploy/nginx.conf`, `docker-compose.yml` | пересоздать `nginx` (и `app`, если менялись env/образ) |
+   | только `.env` | пересоздать `app` |
+   | `certs/russian_trusted.pem` | пересоздать `app` |
+   | `docs/`, `tools/`, `deploy/*.sh` | деплой не нужен |
+
+   Статика и `server/*.js` **вшиты в образ `app`** (`Dockerfile` копирует их
+   в `/app/public` и `/app/server`). Поэтому правки `index.html` или
+   `assets/**` без пересборки `app` на сайте не появятся.
+
+3. Пересобрать `app`, если менялись код, статика или зависимости:
+
+   ```bash
+   cd /<project-dir>
+   TAG=$(git rev-parse --short HEAD)
+   IMAGE_TAG=$TAG docker compose build app
+   IMAGE_TAG=$TAG docker compose up -d --no-deps app
+   ```
+
+   Сборка идёт **до** остановки старого контейнера: если build упал, прод
+   продолжает работать на предыдущем образе. Тег `<sha>` нужен для отката.
+
+4. Если менялся только nginx/compose:
+
+   ```bash
+   docker compose up -d --force-recreate --no-deps nginx
+   # если менялись .env, certs/ или docker-compose.yml:
+   docker compose up -d --force-recreate app nginx
+   ```
+
+   `--no-deps` для nginx-only правок: не перезапускать `app` без причины.
+
+   `--build` здесь не нужен: он заставляет BuildKit ходить в Docker Hub за
+   метаданными `node:22-alpine` и может упасть по таймауту. Если образ `app`
+   уже есть, compose использует его как есть.
+
+5. Проверить после релиза:
+
+   ```bash
+   docker compose ps
+   curl -I https://uyutengels.ru/
+   curl -s https://uyutengels.ru/api/health
+   docker compose logs --tail=50 app
+   docker compose logs --tail=50 nginx
+   ```
+
+   Плюс smoke: открыть сайт, проверить три режима формы и отправить тестовую
+   заявку в **тестовый** канал/бота.
+
+6. Откат:
+
+   ```bash
+   docker image ls uyut-app
+   IMAGE_TAG=<предыдущий sha> docker compose up -d --no-deps app
+   ```
+
+   Если сломался nginx-конфиг:
+
+   ```bash
+   git checkout <предыдущий-коммит> -- deploy/nginx.conf
+   docker compose up -d --force-recreate nginx
+   ```
+
+   Старые образы `uyut-app:<sha>` не удалять — это точки отката.
 
 Compose останавливает старый контейнер **до** старта нового, поэтому два
 отправителя MAX не сосуществуют и лимит 2 msg/s сохраняется без отдельного
 drain-протокола. Цена — несколько секунд простоя (статика тоже идёт через
 `app`) и потеря in-memory очереди при рестарте.
 
-Откат:
-
-```bash
-IMAGE_TAG=<предыдущий sha> docker compose up -d --no-deps app
-```
-
-Предыдущие образы не удалять (`docker image ls uyut-app`). После старта:
-`/api/health` → smoke → тестовое событие. PHP-rollback не восстанавливает
-доставку заявок: старый шлюз закрыт.
+Если `docker compose build app` падает на
+`load metadata for docker.io/library/node:22-alpine: DeadlineExceeded` — это
+проблема сети/Docker Hub, а не кода. Проверить `docker image ls node:22-alpine`
+и повторить сборку; для правок только в nginx/compose пересборка не нужна.
+PHP-rollback не восстанавливает доставку заявок: старый шлюз закрыт.
 
 ## Staging
 
