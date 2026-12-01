@@ -1,7 +1,7 @@
 # US-02. Заявка с сайта как управляемый лид
 
 Этап: [1. Ядро бронирования](../README.md)  
-Статус: `draft`  
+Статус: `ready`  
 Актор: клиент, администратор, система  
 Цель: каждая заявка сохраняется, имеет понятный статус и не превращается в
 бронь автоматически.
@@ -19,7 +19,7 @@
 
 - таблица заявок и история статусов;
 - типы: `booking`, `event`, `certificate`;
-- источник: сайт, администратор, импорт;
+- источник: сайт или администратор; импорта старых заявок нет;
 - контакты и согласие с версией текста;
 - связь с услугой/ресурсом, если она определена;
 - идемпотентность повторной отправки формы;
@@ -43,16 +43,23 @@
 - Заявка не блокирует календарь, пока не создана подтверждённая бронь.
 - Переходы статусов — только разрешённые; история не переписывается.
 - Одинаковый `Idempotency-Key` не создаёт вторую заявку.
-- Пустой honeypot и невалидные данные не создают запись.
+- Заполненный honeypot и невалидные данные не создают запись.
 - ПДн минимизируются; в логах нет имени, телефона, e-mail и комментария.
-- Удаление/анонимизация заявки не ломает финансовую и аудит-историю.
+- Удаление/анонимизация заявки не ломает аудит-историю.
+- Допустимые переходы: `new → pending/conflict/declined`,
+  `pending → confirmed/declined/cancelled/conflict`,
+  `conflict → pending/declined/cancelled`,
+  `confirmed → completed/no_show/cancelled`; финальные статусы
+  `declined/cancelled/completed/no_show` дальше не меняются.
 
 ## Данные
 
 `requests`, `request_status_history`, `idempotency_keys`.  
 Поля: `id`, `source`, `form_type`, `status`, `client_name`, `contact_type`,
-`contact_value`, `comment`, `payload`, `consent_version`, `created_at`,
-`updated_at`, `dedupe_hint`.
+`contact_value`, `comment`, `payload`, `consent_version`, `service_id`,
+`resource_id`, `desired_start_at`, `people`, `address`, `price_snapshot`,
+`first_response_at`, `dedupe_hint`, `assigned_to`, `assigned_at`, `version`,
+`created_at`, `updated_at`.
 
 ## Сценарии / Acceptance criteria
 
@@ -95,6 +102,9 @@ Origin, rate limit и honeypot сохраняются. Доступ к заяв�
 - Ручное удаление/анонимизация — только `owner`, с аудитом без ПДн.
 - Старые заявки не импортируются; стартуем с чистого листа.
 - Hold и TTL удержания в первом релизе нет: заявка не блокирует календарь.
+- Заявка хранит структурированные `service_id`, `resource_id`,
+  `desired_start_at`, `people`, `address`; `payload` остаётся сырым снимком
+  формы и не является источником истины для расчётов.
 
 ## Открытые вопросы
 
