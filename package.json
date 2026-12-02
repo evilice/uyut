@@ -2,17 +2,23 @@
   "name": "uyut-site",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "PUBLIC_DIR=apps/web node apps/api/index.js",
     "start:local": "bash -c 'set -a; . ./.env; set +a; PUBLIC_DIR=apps/web exec node apps/api/index.js'",
     "dev": "bash -c 'set -a; . ./.env; set +a; PUBLIC_DIR=apps/web exec node --watch apps/api/index.js'",
     "test": "node --test apps/api/test/*.test.js",
+    "db:migrate": "bash -c 'set -a; [ -f .env ] && . ./.env; set +a; exec node packages/core/src/db/cli.js migrate'",
+    "db:reset": "bash -c 'set -a; [ -f .env ] && . ./.env; set +a; exec node packages/core/src/db/cli.js reset'",
+    "test:db": "node --test --test-concurrency=1 packages/core/test/*.test.js",
     "max:check": "bash -c 'set -a; . ./.env; set +a; exec node apps/api/max-cli.js check'",
     "max:chat-id": "bash -c 'set -a; . ./.env; set +a; exec node apps/api/max-cli.js chat-id'",
     "max:send-test": "bash -c 'set -a; . ./.env; set +a; exec node apps/api/max-cli.js send-test'"
   },
   "dependencies": {
+    "pg": "^8.23.1",
     "sirv": "^3.0.2"
   }
 }

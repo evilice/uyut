@@ -108,3 +108,16 @@ Read-only: `requests`, `bookings`, `resources`, `services`, `audit_events`.
 - черновики ответов;
 - ссылки в мини-приложение;
 - тесты галлюцинаций и PII.
+
+## Задачи
+
+Все задачи в статусе `ready`. Общие решения, формат и проверки — в
+[`DECOMPOSITION.md`](../../DECOMPOSITION.md).
+
+| ID | Задача | Зависит от |
+|---|---|---|
+| T-01 | [Read-only инструменты AI](tasks/01-readonly-tools.md) | US-14/T-03, US-14/T-05, US-13/T-01 |
+| T-02 | [Сводки дня, недели и «требует внимания»](tasks/02-summaries.md) | T-01, US-09/T-02 |
+| T-03 | [Объяснение конфликта и предложение окон](tasks/03-conflict-explanation.md) | T-01, US-03/T-04, T-02 |
+| T-04 | [Черновик сообщения клиенту](tasks/04-draft-messages.md) | T-01, US-13/T-05, T-03 |
+| T-05 | [Кэш сводок и тесты галлюцинаций/PII](tasks/05-cache-tests.md) | T-01…T-04 |

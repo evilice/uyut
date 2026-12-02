@@ -109,3 +109,16 @@ ICS-подписки.
 - TZID;
 - кэш;
 - тесты календарных клиентов.
+
+## Задачи
+
+Все задачи в статусе `ready`. Общие решения, формат и проверки — в
+[`DECOMPOSITION.md`](../../DECOMPOSITION.md).
+
+| ID | Задача | Зависит от |
+|---|---|---|
+| T-01 | [Токены ICS-подписки](tasks/01-tokens.md) | US-10/T-01, US-10/T-04 |
+| T-02 | [Генерация ICS: события, UID и TZID](tasks/02-ics-generator.md) | T-01, US-12/T-01 |
+| T-03 | [Endpoint фида, кэш и обновление](tasks/03-feed-endpoint.md) | T-02 |
+| T-04 | [UI управления ICS-ссылкой](tasks/04-owner-ui.md) | T-01, T-03, US-13/T-09 |
+| T-05 | [Тесты ICS, TZ и отзыва](tasks/05-ics-tests.md) | T-01…T-04 |

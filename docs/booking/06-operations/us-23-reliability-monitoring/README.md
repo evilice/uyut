@@ -112,3 +112,17 @@ MAX, диск, память, время бэкапа.
 - миграции;
 - rollback;
 - тесты сбоев.
+
+## Задачи
+
+Все задачи в статусе `ready`. Общие решения, формат и проверки — в
+[`DECOMPOSITION.md`](../../DECOMPOSITION.md).
+
+| ID | Задача | Зависит от |
+|---|---|---|
+| T-01 | [PostgreSQL в Docker, том и ежедневные бэкапы](tasks/01-backups.md) | US-01/T-01, US-05/T-02 |
+| T-02 | [Проверенное восстановление и runbook](tasks/02-restore.md) | T-01 |
+| T-03 | [Health, readiness и heartbeat worker](tasks/03-health-readiness.md) | US-05/T-03 |
+| T-04 | [Метрики outbox, очередей, MAX и диска](tasks/04-metrics.md) | T-03, US-05/T-06 |
+| T-05 | [Алерты в MAX и Telegram, runbook](tasks/05-alerts-runbook.md) | T-02…T-04 |
+| T-06 | [Миграции, graceful shutdown, rollback и учения](tasks/06-failure-drills.md) | T-01…T-05 |

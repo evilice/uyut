@@ -7,6 +7,9 @@ Thumbs.db
 *.log
 __pycache__/
 
+# Локальное состояние редактора Obsidian (настройки и layout не общие)
+.obsidian/
+
 # Node: секреты и зависимости не коммитим
 .env
 node_modules/

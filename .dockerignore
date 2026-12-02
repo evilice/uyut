@@ -9,6 +9,7 @@ docs
 tools
 deploy
 apps/api/test
+packages/core/test
 content
 opencode.jsonc
 .htaccess

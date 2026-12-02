@@ -107,3 +107,16 @@
 - управление подпиской;
 - allowlist;
 - health и тесты повторов.
+
+## Задачи
+
+Все задачи в статусе `ready`. Общие решения, формат и проверки — в
+[`DECOMPOSITION.md`](../../DECOMPOSITION.md).
+
+| ID | Задача | Зависит от |
+|---|---|---|
+| T-01 | [Endpoint webhook и хранение update](tasks/01-webhook-endpoint.md) | US-02/T-01, US-05/T-01 |
+| T-02 | [Идемпотентная обработка update и allowlist](tasks/02-update-worker.md) | T-01, US-05/T-03 |
+| T-03 | [Маршрутизация типов событий MAX](tasks/03-event-routing.md) | T-02, US-04/T-02 |
+| T-04 | [Управление подпиской и long polling для разработки](tasks/04-subscription-and-dev-polling.md) | T-01, T-03 |
+| T-05 | [Retention сырых update и тесты безопасности](tasks/05-security-retention-tests.md) | T-01…T-04 |

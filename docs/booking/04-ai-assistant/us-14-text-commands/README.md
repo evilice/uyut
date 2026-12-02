@@ -129,3 +129,19 @@
 - вызовы домена;
 - идемпотентность;
 - тесты фраз и injection.
+
+## Задачи
+
+Все задачи в статусе `ready`. Общие решения, формат и проверки — в
+[`DECOMPOSITION.md`](../../DECOMPOSITION.md).
+
+| ID | Задача | Зависит от |
+|---|---|---|
+| T-01 | [Вход AI-команд и маршрутизация](tasks/01-ai-entry-routing.md) | US-06/T-03, US-13/T-06 |
+| T-02 | [Локальное обезличивание и псевдонимы](tasks/02-pseudonymization.md) | T-01 |
+| T-03 | [Схема намерения, LLM-адаптер и уверенность](tasks/03-intent-llm-adapter.md) | T-02, US-13/T-06 |
+| T-04 | [Относительные даты и время в Саратове](tasks/04-relative-datetime.md) | T-03, US-09/T-01 |
+| T-05 | [Поиск кандидатов в БД](tasks/05-candidate-resolution.md) | T-02, T-03, US-13/T-01 |
+| T-06 | [Карточка «Понял так» и подтверждение](tasks/06-confirmation-card.md) | T-03…T-05, US-07/T-02 |
+| T-07 | [Выполнение подтверждённых команд](tasks/07-execute-domain-commands.md) | T-06, US-04/T-03, US-04/T-04, US-04/T-05 |
+| T-08 | [Уточнения, fallback и тесты фраз/injection](tasks/08-ai-tests.md) | T-01…T-07 |

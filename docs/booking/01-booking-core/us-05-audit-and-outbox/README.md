@@ -102,3 +102,17 @@
 - идемпотентность;
 - API аудита;
 - метрики и тесты сбоев.
+
+## Задачи
+
+Все задачи в статусе `ready`. Общие решения, формат и проверки — в
+[`DECOMPOSITION.md`](../../DECOMPOSITION.md).
+
+| ID | Задача | Зависит от |
+|---|---|---|
+| T-01 | [Append-only аудит и маскирование](tasks/01-audit-store.md) | US-01/T-02 |
+| T-02 | [Outbox: схема, контракты событий и producer](tasks/02-outbox-producer.md) | T-01, US-02/T-04 |
+| T-03 | [Worker outbox: повторы, dead-letter и рестарт](tasks/03-outbox-worker.md) | T-02 |
+| T-04 | [Адаптер доставки в MAX](tasks/04-max-delivery-adapter.md) | T-03 |
+| T-05 | [Чтение аудита и dead-letter](tasks/05-audit-read-api.md) | T-01, T-03 |
+| T-06 | [Тесты сбоев, метрики и retention outbox](tasks/06-failure-tests.md) | T-01…T-04 |

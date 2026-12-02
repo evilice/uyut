@@ -8,9 +8,10 @@
 
 | Файл | Назначение |
 |---|---|
-| `Dockerfile` | Образ `node:22-alpine`: `apps/api/*.js` и публичные файлы |
+| `Dockerfile` | Образ `node:22-alpine`: `apps/api/*.js`, публичные файлы, `packages/core` с миграциями |
 | `.dockerignore` | Не пускает в образ секреты, CA, тесты, docs, tools |
-| `docker-compose.yml` | Сервисы `nginx`, `app`, `certbot`, healthcheck, монтирование CA и TLS |
+| `docker-compose.yml` | Сервисы `nginx`, `app`, `db`, `certbot`, healthcheck, монтирование CA и TLS |
+| `deploy/postgres/init/01-test-db.sh` | Создаёт отдельную тестовую БД при первом старте `db` |
 | `deploy/nginx.conf` | `:80` → ACME/redirect, `:443` TLS, reverse proxy, JSON-ошибки API, перезапись `X-Forwarded-For` |
 | `deploy/init-letsencrypt.sh` | Первичная выдача сертификата Let's Encrypt и запуск HTTPS |
 | `deploy/renew-cert.sh` | Продление сертификата и reload nginx (по cron) |
@@ -33,6 +34,9 @@
 - MAX-бот зарегистрирован, токен получен; канал руководителя создан, бот
   добавлен администратором с правом публикации.
 - `MAX_CHAT_ID` получен через `npm run max:chat-id`.
+- В `.env` заданы `POSTGRES_PASSWORD`, `DATABASE_URL` и `TEST_DATABASE_URL`
+  (см. `.env.example`); пароль в репозиторий не попадает. Пароль должен быть
+  URL-безопасным: compose собирает из него `DATABASE_URL` для контейнера.
 - На хосте рядом с `docker-compose.yml`: `.env` (права 600) и
   `certs/russian_trusted.pem`.
 
@@ -41,10 +45,13 @@
 ```bash
 cp .env.example .env
 # заполнить MAX_BOT_TOKEN, MAX_CHAT_ID, SITE_ORIGIN=https://uyutengels.ru,
-# NODE_ENV=production; при желании ACME_EMAIL
+# NODE_ENV=production, POSTGRES_PASSWORD, DATABASE_URL, TEST_DATABASE_URL;
+# при желании ACME_EMAIL
 # положить CA в certs/russian_trusted.pem
 docker compose config -q
+docker compose up -d --wait db               # PostgreSQL + создание тестовой БД
 ./deploy/init-letsencrypt.sh          # сборка, сертификат, HTTPS
+docker compose run --rm --no-deps app node packages/core/src/db/cli.js migrate
 curl https://uyutengels.ru/api/health
 ```
 
@@ -82,10 +89,44 @@ HTTPS. Если проверять через compose, валидная заяв
 - Наружу опубликованы только `80` и `443`; `app:3000` не публикуется.
 - `./deploy/letsencrypt` монтируется в nginx read-only, `./deploy/certbot-www`
   — для ACME-челленджа. Оба каталога в `.gitignore`.
+- `db` — `postgres:16-alpine`, данные в томе `pgdata`, healthcheck
+  `pg_isready`. Порт публикуется только на `127.0.0.1`
+  (`POSTGRES_PORT`, по умолчанию `5432`), наружу БД не доступна.
+  `deploy/postgres/init/01-test-db.sh` при первом создании тома создаёт
+  тестовую БД `POSTGRES_TEST_DB` (`uyut_test`).
+- `app` получает `DATABASE_URL` от compose с хостом `db:5432`; строка в `.env`
+  с `127.0.0.1` нужна скриптам на хосте. До US-02 приложение работает без БД,
+  поэтому `depends_on` на `db` не задан.
 - Сервис `certbot` с профилем `tools` в обычном `up` не стартует; запускается
   явно (`docker compose run --rm certbot ...`).
 - `stop_grace_period: 30s` — Node успевает завершить активные запросы.
 - Образ тегируется `uyut-app:${IMAGE_TAG:-latest}`; rollback — по тегу.
+
+## PostgreSQL
+
+Локально и на сервере БД поднимается сервисом `db`:
+
+```bash
+docker compose up -d --wait db
+docker compose run --rm --no-deps app node packages/core/src/db/cli.js migrate
+TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run test:db
+```
+
+- `DATABASE_URL` и `TEST_DATABASE_URL` — в `.env`; обе строки смотрят на
+  `127.0.0.1:${POSTGRES_PORT:-5432}`.
+- В контейнере `app` compose переопределяет `DATABASE_URL` на `db:5432`:
+  строка из `.env` нужна скриптам и тестам на хосте.
+- Миграции на сервере запускаются внутри образа `app` (там есть
+  `packages/core` и `pg`), а не через host-Node.
+- Тестовая БД создаётся init-скриптом только при первом создании тома
+  `pgdata`. Если том уже был создан без неё, выполнить
+  `docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" "$POSTGRES_TEST_DB"'`
+  или пересоздать том (удалит данные).
+- `ALLOW_DB_RESET=1 npm run db:reset` пересоздаёт схему `public`; без явного
+  флага команда отказывается работать.
+- Порт `5432` публикуется только на loopback (сознательный компромисс для
+  миграций/бэкапов с хоста). Резервное копирование, восстановление и
+  retention — задачи US-23.
 
 ## nginx
 
@@ -229,9 +270,11 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
    | Что изменилось | Что делать |
    |---|---|
    | `apps/api/*.js`, `package.json`, `package-lock.json`, `Dockerfile` | пересобрать `app` |
+   | `packages/core/**` | пересобрать `app` и применить миграции |
    | `apps/web/index.html`, `apps/web/assets/**`, `apps/web/privacy.html`, `apps/web/consent.html`, `apps/web/user-agreement.html` | пересобрать `app` |
-   | `deploy/nginx.conf`, `docker-compose.yml` | пересоздать `nginx` (и `app`, если менялись env/образ) |
-   | только `.env` | пересоздать `app` |
+   | `deploy/postgres/**` | пересоздать `db` (init-скрипт — только на пустом томе) |
+   | `deploy/nginx.conf`, `docker-compose.yml` | пересоздать `nginx` (и `app`/`db`, если менялись env/образ) |
+   | только `.env` | пересоздать `app` (и `db`, если менялись `POSTGRES_*`) |
    | `certs/russian_trusted.pem` | пересоздать `app` |
    | `docs/`, `tools/`, `deploy/*.sh` | деплой не нужен |
 
@@ -250,6 +293,12 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
 
    Сборка идёт **до** остановки старого контейнера: если build упал, прод
    продолжает работать на предыдущем образе. Тег `<sha>` нужен для отката.
+
+   Если в релизе есть новые миграции, применить их до переключения `app`:
+
+   ```bash
+   docker compose run --rm --no-deps app node packages/core/src/db/cli.js migrate
+   ```
 
 4. Если менялся только nginx/compose:
 
@@ -352,14 +401,13 @@ docker compose ps
 
 ## Ограничения
 
-- Заявки не сохраняются в БД. Очередь MAX — в памяти процесса; при
-  рестарте/падении ожидающие события теряются.
+- Платформа PostgreSQL и миграции готовы, но заявки пока не сохраняются в БД
+  (US-02). Очередь MAX — в памяти процесса; при рестарте/падении ожидающие
+  события теряются.
 - Автоматического retry нет: при сетевой ошибке или `503` пользователь может
   повторить, возможен дубль события.
-- Если понадобится хранение заявок, это отдельный сервис `db` (postgres +
-  том, без портов наружу), `DATABASE_URL` только у `app`. Потребуется
-  изменить контракт (хранение ПДн) и согласовать новые формулировки
-  `apps/web/privacy.html`/`apps/web/consent.html`.
+- Хранение заявок изменит контракт (ПДн) и потребует согласованных
+  формулировок `apps/web/privacy.html`/`apps/web/consent.html` (US-02, US-24).
 
 ## Проверено локально (2026-11-29)
 

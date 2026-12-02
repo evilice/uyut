@@ -122,3 +122,17 @@ AI. Внешний провайдер — только с договором и 
 - лимиты и kill switch;
 - аудит AI;
 - тесты безопасности.
+
+## Задачи
+
+Все задачи в статусе `ready`. Общие решения, формат и проверки — в
+[`DECOMPOSITION.md`](../../DECOMPOSITION.md).
+
+| ID | Задача | Зависит от |
+|---|---|---|
+| T-01 | [Политика AI и обязательный kill switch](tasks/01-ai-policy-killswitch.md) | US-13/T-06, US-14/T-01 |
+| T-02 | [Матрица прав и реестр инструментов AI](tasks/02-permission-matrix.md) | T-01, US-16/T-01, US-14/T-07 |
+| T-03 | [Проверка источника команд и отделение данных](tasks/03-command-source.md) | T-01, US-14/T-01 |
+| T-04 | [Защита от injection и валидация инструментов](tasks/04-injection-tool-validation.md) | T-02, T-03, US-14/T-03 |
+| T-05 | [Лимиты, стоимость и fail-closed fallback](tasks/05-limits-fallback.md) | T-01, T-02 |
+| T-06 | [Аудит AI и приёмочные тесты безопасности](tasks/06-audit-security-tests.md) | T-01…T-05 |

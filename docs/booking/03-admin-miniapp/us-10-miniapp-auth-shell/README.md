@@ -114,3 +114,17 @@ links и корректное поведение в WebView.
 - заголовки CSP/frame;
 - экраны ошибок;
 - тесты auth.
+
+## Задачи
+
+Все задачи в статусе `ready`. Общие решения, формат и проверки — в
+[`DECOMPOSITION.md`](../../DECOMPOSITION.md).
+
+| ID | Задача | Зависит от |
+|---|---|---|
+| T-01 | [Администраторы, роли и сессии](tasks/01-admins-sessions.md) | US-05/T-01 |
+| T-02 | [Проверка `initData` MAX](tasks/02-initdata-verification.md) | T-01 |
+| T-03 | [Сессия 12 часов, CSRF и восстановление](tasks/03-sessions-csrf.md) | T-01, T-02 |
+| T-04 | [Auth-middleware и монтаж админского API](tasks/04-admin-api-middleware.md) | T-01…T-03, US-04/T-03 |
+| T-05 | [Каркас SPA, навигация и deep links](tasks/05-spa-shell.md) | T-02…T-04 |
+| T-06 | [Заголовки, изоляция и тесты авторизации](tasks/06-headers-auth-tests.md) | T-01…T-05 |

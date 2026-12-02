@@ -18,8 +18,68 @@ Node.js 20+ обслуживает статику и API в одном проц�
 | `apps/api/time.js` | `Europe/Saratov` и форматирование дат |
 | `apps/api/test/*.test.js` | `node:test`, без реального MAX и без `.env` |
 
-ESM, без сборки фронтенда. Единственная зависимость — `sirv` (статика); MAX
-Bot API вызывается встроенным `fetch`.
+ESM, без сборки фронтенда. Зависимости — `sirv` (статика) и `pg`
+(PostgreSQL); MAX Bot API вызывается встроенным `fetch`.
+
+## PostgreSQL и миграции
+
+Платформа БД — в `packages/core`; `apps/api` и `apps/worker` будут
+использовать её, но не содержат SQL и бизнес-правил.
+
+| Файл | Ответственность |
+|---|---|
+| `packages/core/src/db/pool.js` | Пул `pg`, `query`, `withTransaction`, закрытие пула |
+| `packages/core/src/db/errors.js` | `DatabaseError`, `DatabaseUnavailableError`, коды |
+| `packages/core/src/db/migrate.js` | Runner миграций, `schema_migrations`, advisory lock, checksum |
+| `packages/core/src/db/reset.js` | Пересоздание схемы `public` для dev/test |
+| `packages/core/src/db/cli.js` | `npm run db:migrate`, `npm run db:reset` |
+| `packages/core/migrations/` | Нумерованные SQL-миграции, только вперёд |
+| `packages/core/test/` | Integration-тесты и helper тестовой БД |
+
+Конфигурация:
+
+- `DATABASE_URL` — рабочая БД; `TEST_DATABASE_URL` — отдельная тестовая БД.
+  Пароль и имя БД задаются `POSTGRES_*` в `.env`, образец — `.env.example`.
+- Локально БД поднимается сервисом `db` (`postgres:16-alpine`); порт
+  публикуется только на `127.0.0.1`. Тестовая БД создаётся init-скриптом
+  `deploy/postgres/init/01-test-db.sh` при первом создании тома.
+- Пул ленивый: приложение стартует без доступной БД. Запрос, которому нужна
+  БД, получает `DatabaseUnavailableError` с кодом `DB_UNAVAILABLE`; HTTP-слой
+  первого DB-маршрута (US-02) переводит его в `503`, процесс не падает.
+  Отдельный readiness с проверкой БД — US-23/T-03.
+
+Миграции:
+
+- Файл называется `NNN_name.sql`; версия — ведущие цифры. Дубликаты версий и
+  имена вне формата отклоняются.
+- Runner создаёт `schema_migrations` (`version`, `name`, `checksum`,
+  `applied_at`), берёт `pg_advisory_lock` на весь прогон и применяет каждую
+  миграцию в отдельной транзакции вместе с записью о ней.
+- Изменение или удаление применённого файла — ошибка: checksum фиксируется.
+  Откат — только новой миграцией, не правкой прошлой.
+- `0001_init.sql` — точка отсчёта; прикладные таблицы начинаются со следующей
+  миграции.
+
+Команды:
+
+```bash
+docker compose up -d --wait db       # локальная БД (в .env задан POSTGRES_PASSWORD)
+npm run db:migrate            # применить миграции; повторный запуск безопасен
+ALLOW_DB_RESET=1 npm run db:reset  # пересоздать схему public и применить миграции
+npm test                      # unit/API-тесты, БД не нужна
+TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run test:db
+```
+
+`db:reset` удаляет данные и всегда требует явного `ALLOW_DB_RESET=1`.
+`test:db` не читает `.env`: `TEST_DATABASE_URL` передаётся явно, имя БД должно
+оканчиваться на `test` (например, `uyut_test`). Тестовый helper дополнительно
+отказывается работать, если строка совпадает с `DATABASE_URL`.
+
+В контейнере миграции запускаются тем же CLI:
+
+```bash
+docker compose run --rm --no-deps app node packages/core/src/db/cli.js migrate
+```
 
 ## Маршруты
 
@@ -420,8 +480,15 @@ npm run max:send-test    # «Проверка связи УЮТ» в канал
 
 ```bash
 npm test            # node --test apps/api/test/*.test.js
+TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run test:db
 TZ=UTC npm test     # проверка независимости дат от TZ
 ```
+
+`npm test` не требует БД. `npm run test:db` не читает `.env`: нужен явно
+переданный `TEST_DATABASE_URL`, имя БД обязано оканчиваться на `test`. Тест
+пересоздаёт схему `public` и прогоняет `packages/core/test/*.test.js`:
+миграции с нуля, advisory lock, checksum, порядок версий, откат транзакции,
+недоступная БД.
 
 Покрыто: конфиг и int64, статика/deny-list/кэш, Origin/тело/rate limit,
 валидация (границы, даты, чужие поля, honeypot), текст события, MAX-клиент
