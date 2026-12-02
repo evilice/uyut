@@ -1,0 +1,103 @@
+// Маппинг строк PostgreSQL в доменные объекты правил записи.
+// Один источник имён полей: SQL-схема snake_case → camelCase домена.
+// Функции чистые и не ходят в БД, поэтому проверяются unit-тестами.
+
+function timestamp(value) {
+  if (value === null || value === undefined) return null;
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+export function mapResource(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    active: row.active,
+    createdAt: timestamp(row.created_at),
+    updatedAt: timestamp(row.updated_at),
+  };
+}
+
+export function mapService(row) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    kind: row.kind,
+    durationMin: row.duration_min,
+    capacityMin: row.capacity_min,
+    capacityMax: row.capacity_max,
+    bufferBeforeMin: row.buffer_before_min,
+    bufferAfterMin: row.buffer_after_min,
+    // numeric приходит строкой: сохраняем точное десятичное значение, чтобы
+    // не превращать деньги в binary64. Агрегаты считаются в SQL.
+    price: row.price,
+    requiresAddress: row.requires_address,
+    active: row.active,
+    archivedAt: timestamp(row.archived_at),
+    version: row.version,
+    createdAt: timestamp(row.created_at),
+    updatedAt: timestamp(row.updated_at),
+  };
+}
+
+export function mapWorkingHours(row) {
+  return {
+    id: row.id,
+    resourceId: row.resource_id,
+    dayOfWeek: row.day_of_week,
+    opensAt: row.opens_at,
+    closesAt: row.closes_at,
+    active: row.active,
+    createdAt: timestamp(row.created_at),
+    updatedAt: timestamp(row.updated_at),
+  };
+}
+
+export function mapCalendarBlock(row) {
+  return {
+    id: row.id,
+    resourceId: row.resource_id,
+    startsAt: timestamp(row.starts_at),
+    endsAt: timestamp(row.ends_at),
+    kind: row.kind,
+    note: row.note,
+    createdBy: row.created_by,
+    createdAt: timestamp(row.created_at),
+  };
+}
+
+export function mapSetting(row) {
+  return {
+    key: row.key,
+    value: row.value,
+    version: row.version,
+    updatedBy: row.updated_by,
+    createdAt: timestamp(row.created_at),
+    updatedAt: timestamp(row.updated_at),
+  };
+}
+
+export function mapSettingVersion(row) {
+  return {
+    id: row.id,
+    key: row.key,
+    value: row.value,
+    version: row.version,
+    changedBy: row.changed_by,
+    changedAt: timestamp(row.changed_at),
+  };
+}
+
+export function mapAuditEvent(row) {
+  return {
+    id: row.id,
+    actor: row.actor,
+    source: row.source,
+    action: row.action,
+    entityType: row.entity_type,
+    entityId: row.entity_id,
+    before: row.before,
+    after: row.after,
+    createdAt: timestamp(row.created_at),
+  };
+}
