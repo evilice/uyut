@@ -14,7 +14,8 @@ export const migrationsDir = path.resolve(HERE, '../../migrations');
 // 001-name.sql / 001_name.sql; версия — ведущие цифры.
 const MIGRATION_FILE = /^(\d+)[_-]([a-z0-9][a-z0-9_-]*)\.sql$/i;
 // Постоянный ключ advisory lock; не конфликтует с пользовательскими блокировками.
-const LOCK_KEY = 727_001;
+export const MIGRATION_LOCK_KEY = 727_001;
+export const DEFAULT_LOCK_TIMEOUT_MS = 30_000;
 
 const CREATE_TABLE = `
   CREATE TABLE IF NOT EXISTS public.schema_migrations (
@@ -109,7 +110,16 @@ async function applyOne(client, migration) {
   }
 }
 
-export async function runMigrations(pool, { dir = migrationsDir, onApply } = {}) {
+export async function runMigrations(pool, {
+  dir = migrationsDir,
+  onApply,
+  lockTimeoutMs = DEFAULT_LOCK_TIMEOUT_MS,
+} = {}) {
+  const lockTimeout = Number(lockTimeoutMs);
+  if (!Number.isInteger(lockTimeout) || lockTimeout < 1) {
+    throw new Error('lockTimeoutMs: ожидается целое число миллисекунд не меньше 1.');
+  }
+
   const migrations = await readMigrations(dir);
 
   let client;
@@ -121,9 +131,35 @@ export async function runMigrations(pool, { dir = migrationsDir, onApply } = {})
 
   let locked = false;
   try {
-    // Ждём конкурентного runner'а, затем читаем актуальное состояние таблицы.
-    await client.query('SELECT pg_advisory_lock($1)', [LOCK_KEY]);
-    locked = true;
+    // Ограничиваем только ожидание advisory lock. После получения блокировки
+    // таймаут сбрасывается, чтобы не влиять на DDL самих миграций.
+    let lockFailure;
+    try {
+      await client.query(`SET lock_timeout = ${lockTimeout}`);
+      try {
+        await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);
+        locked = true;
+      } catch (error) {
+        lockFailure = error;
+      }
+    } finally {
+      try {
+        await client.query('RESET lock_timeout');
+      } catch (error) {
+        if (!lockFailure) throw error;
+      }
+    }
+
+    if (lockFailure) {
+      if (lockFailure.code === '55P03') {
+        throw new Error(
+          `Не удалось получить блокировку миграций за ${lockTimeout} мс: ` +
+            'другой runner ещё работает.',
+          { cause: normalizeDatabaseError(lockFailure) },
+        );
+      }
+      throw lockFailure;
+    }
 
     await client.query(CREATE_TABLE);
     const { rows } = await client.query(
@@ -165,7 +201,7 @@ export async function runMigrations(pool, { dir = migrationsDir, onApply } = {})
     let releaseError;
     if (locked) {
       try {
-        await client.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]);
+        await client.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_KEY]);
       } catch (error) {
         // Соединение потеряно или unlock не удался: клиент нельзя возвращать
         // в пул с возможным удержанием session-level блокировки.

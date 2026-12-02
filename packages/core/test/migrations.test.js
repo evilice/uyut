@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { createTestPool, resetAndMigrate } from './helpers/db.js';
-import { readMigrations, runMigrations } from '../src/db/migrate.js';
+import {
+  MIGRATION_LOCK_KEY,
+  readMigrations,
+  runMigrations,
+} from '../src/db/migrate.js';
 import { resetDatabase } from '../src/db/reset.js';
 
 const pool = createTestPool();
@@ -121,6 +125,32 @@ test('ошибка в миграции откатывает её транзак�
 
   const applied = await pool.query('SELECT count(*)::int AS n FROM schema_migrations');
   assert.equal(applied.rows[0].n, 0, 'запись о миграции не должна остаться');
+});
+
+test('ожидание advisory lock ограничено таймаутом', async () => {
+  const dir = await fixture({
+    '001-locked.sql': 'CREATE TABLE locked_probe (id int);',
+  });
+  await resetDatabase(pool);
+
+  const holder = await pool.connect();
+  try {
+    await holder.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);
+    await assert.rejects(
+      () => runMigrations(pool, { dir, lockTimeoutMs: 100 }),
+      /Не удалось получить блокировку миграций за 100 мс/,
+    );
+
+    const table = await pool.query("SELECT to_regclass('public.locked_probe') AS t");
+    assert.equal(table.rows[0].t, null, 'миграция не должна примениться без блокировки');
+  } finally {
+    await holder.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_KEY]);
+    holder.release();
+  }
+
+  // После освобождения блокировки обычный запуск снова работает.
+  const after = await runMigrations(pool, { dir, lockTimeoutMs: 1000 });
+  assert.deepEqual(after.applied, ['1']);
 });
 
 test('имена миграций и дубликаты номеров проверяются', async () => {
