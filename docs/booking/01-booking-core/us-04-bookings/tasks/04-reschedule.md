@@ -42,3 +42,9 @@
 
 - `409 booking_conflict` содержит `reasons` и `alternatives` только для
   админского ответа.
+
+## Заметки
+
+- `request_status_history` из US-02/T-01 хранит только смены статуса. Перенос
+  не меняет `requests.status`, поэтому его событие пишется в `audit_events`
+  (и outbox), а не в историю статусов.
