@@ -51,6 +51,27 @@ async function count(table) {
   return rows[0].n;
 }
 
+// Пул, который падает на указанном INSERT: проверяем откат всей транзакции
+// без тестовых хуков в production-коде.
+function poolFailingAt(marker) {
+  return {
+    async connect() {
+      const client = await pool.connect();
+      return {
+        release: () => client.release(),
+        query(text, params) {
+          if (typeof text === 'string' && text.includes(marker)) {
+            const error = new Error('Connection terminated unexpectedly');
+            error.code = '08006';
+            return Promise.reject(error);
+          }
+          return client.query(text, params);
+        },
+      };
+    },
+  };
+}
+
 async function seedService({
   slug = 'pottery',
   title = 'Гончарный круг',
@@ -366,41 +387,42 @@ test('явно отключённая услуга отклоняется с ser
   assert.equal(await count('requests'), 0);
 });
 
-test('ошибка внутри транзакции откатывает заявку, историю и ключ', async () => {
-  await resetAndMigrate(pool);
+test('ошибка внутри транзакции откатывает заявку, историю, ключ, аудит и outbox', async () => {
+  // Сбой на аудите проверяет откат до outbox, сбой на outbox — откат уже
+  // записанных заявки, истории, ключа и аудита.
+  for (const [marker, label] of [
+    ['INSERT INTO audit_events', 'audit'],
+    ['INSERT INTO outbox_events', 'outbox'],
+  ]) {
+    await resetAndMigrate(pool);
 
-  // Сбой на последнем шаге (аудит) доказывает, что заявка, история и ключ
-  // откатываются вместе, а не остаются частично записанными.
-  const failingAuditPool = {
-    async connect() {
-      const client = await pool.connect();
-      return {
-        release: () => client.release(),
-        query(text, params) {
-          if (typeof text === 'string' && text.includes('INSERT INTO audit_events')) {
-            const error = new Error('Connection terminated unexpectedly');
-            error.code = '08006';
-            return Promise.reject(error);
-          }
-          return client.query(text, params);
-        },
-      };
-    },
-  };
-
-  await assert.rejects(
-    () =>
-      createRequest(requestValue(), {
-        pool: failingAuditPool,
-        idempotencyKey: 'rollback-key',
-        now: NOW,
-      }),
-    (error) => error.code === 'DB_UNAVAILABLE',
-  );
-  assert.equal(await count('requests'), 0, 'заявка откатилась');
-  assert.equal(await count('request_status_history'), 0, 'история откатилась');
-  assert.equal(await count('idempotency_keys'), 0, 'ключ откатился');
-  assert.equal(await count('audit_events'), 0, 'аудит откатился');
+    await assert.rejects(
+      () =>
+        createRequest(requestValue(), {
+          pool: poolFailingAt(marker),
+          idempotencyKey: `rollback-${label}`,
+          now: NOW,
+        }),
+      (error) => error.code === 'DB_UNAVAILABLE',
+    );
+    assert.equal(await count('requests'), 0, `заявка откатилась при сбое на ${label}`);
+    assert.equal(
+      await count('request_status_history'),
+      0,
+      `история откатилась при сбое на ${label}`,
+    );
+    assert.equal(
+      await count('idempotency_keys'),
+      0,
+      `ключ откатился при сбое на ${label}`,
+    );
+    assert.equal(await count('audit_events'), 0, `аудит откатился при сбое на ${label}`);
+    assert.equal(
+      await count('outbox_events'),
+      0,
+      `событие откатилось при сбое на ${label}`,
+    );
+  }
 });
 
 test('без Idempotency-Key сервис не ходит в БД', async () => {

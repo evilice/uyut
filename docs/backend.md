@@ -249,9 +249,9 @@ const { request, created } = await createRequest(value, {
 });
 ```
 
-- В транзакции: заявка `new`, история создания, ключ идемпотентности и
-  `audit_events` (`request.create`). Контакт, имя и комментарий в аудит не
-  дублируются.
+- В транзакции: заявка `new`, история создания, ключ идемпотентности,
+  `audit_events` (`request.create`) и outbox-событие `request.created`.
+  Контакт, имя и комментарий в аудит и payload не дублируются.
 - `serviceId`/`serviceSlug`/`serviceRef` и `resourceRef` разрешаются по
   справочникам в БД. Отключённая услуга — `service_unavailable` (`422`);
   без сида ссылки остаются `null`, название мастер-класса — в `payload`.
@@ -321,6 +321,61 @@ context, `input_hash`) и `packages/core/test/audit-store.test.js` (миграц
 rollback вместе с изменением, запрет update/delete, маскирование, метрики).
 Существующий `createRequest` пишет аудит `request.create` в той же транзакции.
 
+### Outbox и события
+
+Очередь `outbox_events` (`packages/core/migrations/0005_outbox.sql`) хранит
+события, которые нельзя терять при рестарте процесса. Producer
+(`enqueueOutbox`, `packages/core/src/db/outbox.js`) пишет событие в той же
+транзакции, что и изменение домена, и не отправляет сообщения сам. Worker и
+доставка в MAX — US-05/T-03…T-04.
+
+Поля:
+
+| Поле | Смысл |
+|---|---|
+| `type`, `version` | тип из каталога и версия контракта payload |
+| `payload` | только IDs, статусы и технические коды; ПДн нет; worker очистит после успешной отправки (T-03) |
+| `status` | `pending`, `sent`, `failed`, `dead` |
+| `attempts`, `next_attempt_at` | счётчик и время следующей попытки |
+| `last_error` | причина последней ошибки без секретов |
+| `dedupe_key` | уникальный идентификатор бизнес-факта, а не попытки доставки |
+| `occurred_at`, `created_at`, `sent_at` | время факта, постановки в очередь и успешной отправки |
+
+Контракт события — `{ type, version, dedupeKey, payload, occurredAt }`;
+`normalizeOutboxEvent` (`packages/core/src/domain/outbox-events.js`) проверяет
+его по каталогу до SQL:
+
+| Тип | Версия | Payload |
+|---|---:|---|
+| `request.created` | 1 | `requestId`, `status`, `source`, `formType`, `serviceId`, `resourceId` |
+| `request.status_changed` | 1 | `requestId`, `from`, `to`, `version` |
+| `alert.raised` | 1 | `code`, `severity` |
+
+- Неизвестный тип, версия, поле события или payload — ошибка вызывающего кода.
+  Поля вроде `clientName`, `contactValue`, `comment` в каталог не входят,
+  поэтому ПДн не попадают в очередь; потребитель читает их по `requestId`.
+- `enqueueOutbox` принимает только клиент из `withTransaction`, как и
+  `appendAudit`. Изменение, аудит и событие коммитятся или откатываются вместе.
+- Повтор с тем же `dedupe_key` — не ошибка и не второе событие:
+  `INSERT ... ON CONFLICT (dedupe_key) DO NOTHING` возвращает `null`.
+  Форматы: `request.created:<requestId>` и
+  `request.status_changed:<requestId>:<version>`; no-op перехода события не
+  создаёт.
+- Минимальные метрики R1 — `getOutboxStats(pool, { from, to })`
+  (`packages/core/src/services/outbox.js`): созданные события по типам и
+  статусам за `[from, to)`, и `getOutboxWriteErrors()`
+  (`packages/core/src/db/outbox.js`): кумулятивные ошибки записи по
+  техническому коду без SQL и ПДн. Lag, attempts, dead-letter, ошибки worker'а,
+  экспорт и сброс счётчика — T-03/T-06 и US-23/T-04.
+- `booking.*`, `digest.*` и `reminder.*` добавляются вместе со своими
+  producer'ами в US-04 и US-09; контракт события от этого не меняется.
+
+Проверки: `packages/core/test/unit/outbox-events.test.js` (каталог, формы
+payload, отсутствие ПДн, `dedupeKey`, `occurredAt`),
+`packages/core/test/unit/outbox.test.js` (transaction-маркер, SQL, повтор) и
+`packages/core/test/outbox-producer.test.js` (миграция и ограничения,
+создание заявки, повтор, переход статуса, откат, метрики).
+
 ### Переходы статусов заявки
 
 Матрица и маскирование причины живут в
@@ -351,12 +406,13 @@ const { request, changed, event } = await transitionRequest(id, to, {
 
 - Одна транзакция: `SELECT ... FOR UPDATE`, проверка статуса и
   `expectedVersion`, `UPDATE` с `version + 1`, строка
-  `request_status_history`, аудит `request.status_change`. `first_response_at`
+  `request_status_history`, аудит `request.status_change` и outbox-событие
+  `request.status_changed`. `first_response_at`
   выставляется при первом переходе из административного источника
   (`admin`, `admin_ui`, `max_callback`, `max_text`) или подтверждённой
   AI-команды (`ai`), если ещё пуст, и дальше не перезаписывается; системные и
   клиентские переходы его не запускают.
-- Повтор в тот же статус — no-op: история, аудит и версия не меняются.
+- Повтор в тот же статус — no-op: история, аудит, outbox и версия не меняются.
   Устаревшая `expectedVersion` в повторе всё равно даёт `409`, чтобы клиент
   перечитал заявку.
 - Ошибки: `404 not_found`, `409 invalid_transition`, `409 version_conflict`.
@@ -368,8 +424,8 @@ const { request, changed, event } = await transitionRequest(id, to, {
   дублируется — только статус и версия. Для `source=ai`/`max_text` передайте
   `inputHash` сырого ввода (US-05/T-01): сам текст в аудит не попадает.
 - `changed: false` и `event: null` — повтор; успешный переход возвращает
-  доменный факт `{ requestId, from, to, actorId, source, reason }` для будущего
-  outbox/карточки.
+  доменный факт `{ requestId, from, to, actorId, source, reason }` и пишет
+  `request.status_changed` в outbox в той же транзакции.
 
 ## Ответы API
 
@@ -664,6 +720,7 @@ TZ=UTC npm test     # проверка независимости дат от TZ
 (коды, таймаут, очередь, `close`), CLI и health, аудит
 (append-only, whitelist, маскирование контактов, `input_hash`,
 метрики), создание заявки и переходы статусов (матрица, версия,
-история, маскирование причины). HTTP-тесты не
+история, маскирование причины), outbox (каталог событий, транзакция,
+дедупликация, отсутствие ПДн, метрики). HTTP-тесты не
 используют реальный MAX, не читают `.env`; время и rate limit подменяются
 через `now`/`rateLimiter`.

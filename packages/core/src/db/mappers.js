@@ -119,6 +119,25 @@ export function mapRequest(row) {
   };
 }
 
+// Событие outbox: payload остаётся как есть, даты — ISO-строками. После
+// успешной отправки worker очищает payload, метаданные и dedupe_key остаются.
+export function mapOutboxEvent(row) {
+  return {
+    id: row.id,
+    type: row.type,
+    version: row.version,
+    payload: row.payload,
+    status: row.status,
+    attempts: row.attempts,
+    nextAttemptAt: timestamp(row.next_attempt_at),
+    lastError: row.last_error,
+    dedupeKey: row.dedupe_key,
+    occurredAt: timestamp(row.occurred_at),
+    createdAt: timestamp(row.created_at),
+    sentAt: timestamp(row.sent_at),
+  };
+}
+
 export function mapAuditEvent(row) {
   return {
     id: row.id,

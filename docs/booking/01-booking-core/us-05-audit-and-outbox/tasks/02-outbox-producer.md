@@ -1,6 +1,6 @@
 # US-05 / T-02. Outbox: схема, контракты событий и producer
 
-Статус: `ready`  
+Статус: `done`  
 Зависит от: T-01, US-02/T-04  
 Блокирует: T-03…T-06, US-04/T-02, US-06/T-03, US-07/T-03, US-09/T-05.
 
@@ -11,9 +11,9 @@
 
 ## Объём
 
-- `outbox_events`: `id`, `type`, `payload`, `status`
+- `outbox_events`: `id`, `type`, `version`, `payload`, `status`
   (`pending`/`sent`/`failed`/`dead`), `attempts`, `next_attempt_at`,
-  `last_error`, `dedupe_key`, `created_at`, `sent_at`.
+  `last_error`, `dedupe_key`, `occurred_at`, `created_at`, `sent_at`.
 - Уникальный индекс по `dedupe_key` для идемпотентности producer'а.
 - Каталог типов событий и версий payload:
   `request.created`, `request.status_changed`, `alert.raised`.

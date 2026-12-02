@@ -2,12 +2,13 @@
 //
 // Вход — уже нормализованное значение request-contract.js (T-02): сервис не
 // перепроверяет форму, а разрешает ссылки на услугу/ресурс, ставит подсказку
-// дубля и сохраняет заявку, историю, ключ идемпотентности и аудит вместе.
-// Контакты в аудит и логи не попадают.
+// дубля и сохраняет заявку, историю, ключ идемпотентности, аудит и
+// outbox-событие вместе. Контакты в аудит, логи и payload не попадают.
 import { createHash } from 'node:crypto';
 
 import { AUDIT_SOURCES, appendAudit } from '../db/audit.js';
 import { mapRequest } from '../db/mappers.js';
+import { enqueueOutbox } from '../db/outbox.js';
 import { withTransaction } from '../db/pool.js';
 import {
   deleteExpiredIdempotencyKey,
@@ -29,6 +30,7 @@ import {
   resolveResourceReference,
   resolveServiceReference,
 } from '../domain/request-contract.js';
+import { OUTBOX_EVENT_TYPES } from '../domain/outbox-events.js';
 import {
   STATUS_HISTORY_SOURCES,
   STATUS_TRANSITION,
@@ -282,6 +284,24 @@ export async function createRequest(
       },
     });
 
+    // Событие для MAX/card-пайплайна в той же транзакции: потребитель читает
+    // контакты по requestId, поэтому в payload их нет. dedupe_key — сама
+    // заявка: повтор createRequest не создаёт второе событие.
+    await enqueueOutbox(client, {
+      type: OUTBOX_EVENT_TYPES.REQUEST_CREATED,
+      version: 1,
+      dedupeKey: `request.created:${request.id}`,
+      payload: {
+        requestId: request.id,
+        status: request.status,
+        source: request.source,
+        formType: request.formType,
+        serviceId: request.serviceId,
+        resourceId: request.resourceId,
+      },
+      occurredAt: now,
+    });
+
     return { request, created: true };
   };
 
@@ -437,6 +457,22 @@ export async function transitionRequest(
         status: updated.status,
         version: updated.version,
       },
+    });
+
+    // Одно событие на новую версию: повтор с тем же переходом до enqueue не
+    // доходит (no-op выше), а повторная доставка/ретрай не создаёт второе
+    // событие благодаря dedupe_key. Payload — только статусы и версия.
+    await enqueueOutbox(client, {
+      type: OUTBOX_EVENT_TYPES.REQUEST_STATUS_CHANGED,
+      version: 1,
+      dedupeKey: `request.status_changed:${id}:${updated.version}`,
+      payload: {
+        requestId: id,
+        from: row.status,
+        to,
+        version: updated.version,
+      },
+      occurredAt: now,
     });
 
     return {
