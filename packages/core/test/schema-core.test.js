@@ -487,8 +487,8 @@ test('appendAudit пишет в транзакции и откатывается
     });
 
     assert.equal(event.source, 'admin_ui');
-    assert.deepEqual(event.before, { duration_min: 120 });
-    assert.deepEqual(event.after, { duration_min: 150 });
+    assert.deepEqual(event.before, { durationMin: 120 });
+    assert.deepEqual(event.after, { durationMin: 150 });
 
     const { rows } = await client.query('SELECT count(*)::int AS n FROM audit_events');
     assert.equal(rows[0].n, 1);

@@ -125,22 +125,30 @@ test('mapSetting и mapSettingVersion сохраняют JSON и версию', 
   assert.equal(old.changedAt, '2026-11-01T00:00:00.000Z');
 });
 
-test('mapAuditEvent сохраняет источник, сущность и before/after', () => {
+test('mapAuditEvent сохраняет источник, сущность, канал и before/after', () => {
   const mapped = mapAuditEvent({
     id: '12',
     actor: 'owner',
-    source: 'admin_ui',
+    source: 'ai',
+    channel: 'max_text',
     action: 'update_service',
     entity_type: 'service',
     entity_id: '11111111-1111-1111-1111-111111111111',
-    before: { duration_min: 120 },
-    after: { duration_min: 150 },
+    before: { durationMin: 120 },
+    after: { durationMin: 150 },
+    context: { intent: 'update_service' },
+    input_hash: 'a'.repeat(64),
+    confirmed_by: '22222222-2222-2222-2222-222222222222',
     created_at: new Date('2026-12-02T10:00:00.000Z'),
   });
 
   assert.equal(mapped.id, '12');
-  assert.equal(mapped.source, 'admin_ui');
-  assert.deepEqual(mapped.before, { duration_min: 120 });
-  assert.deepEqual(mapped.after, { duration_min: 150 });
+  assert.equal(mapped.source, 'ai');
+  assert.equal(mapped.channel, 'max_text');
+  assert.equal(mapped.inputHash, 'a'.repeat(64));
+  assert.equal(mapped.confirmedBy, '22222222-2222-2222-2222-222222222222');
+  assert.deepEqual(mapped.context, { intent: 'update_service' });
+  assert.deepEqual(mapped.before, { durationMin: 120 });
+  assert.deepEqual(mapped.after, { durationMin: 150 });
   assert.equal(mapped.createdAt, '2026-12-02T10:00:00.000Z');
 });

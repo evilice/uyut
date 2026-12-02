@@ -74,8 +74,9 @@ TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run tes
 
 `db:reset` удаляет данные и всегда требует явного `ALLOW_DB_RESET=1`.
 `test:db` не читает `.env`: `TEST_DATABASE_URL` передаётся явно, имя БД должно
-оканчиваться на `test` (например, `uyut_test`). Тестовый helper дополнительно
-отказывается работать, если строка совпадает с `DATABASE_URL`.
+содержать сегмент `test` (например, `uyut_test` или `uyut_test_audit`).
+Тестовый helper дополнительно отказывается работать, если строка совпадает с
+`DATABASE_URL`.
 
 В контейнере миграции запускаются тем же CLI:
 
@@ -265,6 +266,59 @@ const { request, created } = await createRequest(value, {
   `apps/api/errors.js`: ошибки БД — `503`, контракт — `422`, конфликт
   идемпотентности — `409`. Старый `/api/feedback` сохраняет
   `{ success, message, field }` до cutover в US-02/T-05.
+
+### Аудит и маскирование
+
+Источник истины — `audit_events` (`packages/core/migrations/0002_core_rules.sql`,
+`0004_audit_store.sql`). Таблица append-only: триггеры отклоняют `UPDATE`,
+`DELETE` и `TRUNCATE`; у `PUBLIC` нет прав. Retention — отдельная задача с
+явным основанием (US-24), не обычный DML.
+
+Поля:
+
+| Поле | Смысл |
+|---|---|
+| `actor`, `source` | кто (id/роль, не имя) и через какой источник: `admin_ui`, `max_callback`, `max_text`, `system`, `ai` |
+| `channel` | транспорт: `admin_ui`, `max`, `max_text`, `site`, `system`, `ai`; `NULL` у старых строк |
+| `action`, `entity_type`, `entity_id` | технический код действия и сущность |
+| `before`, `after` | только разрешённые поля сущности, контакты замаскированы |
+| `context` | технические коды (`reason_code`, `intent`, `tool`, `result`), без свободного текста |
+| `input_hash` | sha256 сырого ввода AI/текста, нижний hex; обязателен для `source=ai`/`max_text` |
+| `confirmed_by` | идентификатор подтвердившего администратора, не имя и не e-mail |
+
+`appendAudit(client, event)` (`packages/core/src/db/audit.js`) принимает только
+клиент из `withTransaction`: `withTransaction` выставляет явный
+transaction-маркер и снимает его до возврата клиента в пул. Клиент вне
+транзакции, пул или сохранённый после транзакции клиент отклоняются, поэтому
+изменение и аудит коммитятся или откатываются вместе (TD-007).
+
+Правила записи:
+
+- `before`/`after` проходят whitelist по `entity_type` (`request`, `service`,
+  `resource`, `working_hours`, `calendar_block`, `setting`); неизвестное поле
+  — ошибка вызывающего кода. Имя клиента, контакт, комментарий, адрес и
+  свободный текст в whitelist не входят. Новая сущность или поле добавляются
+  в `AUDIT_ENTITY_FIELDS` в задаче, которая вводит аудит этой сущности.
+- Телефоны и e-mail маскируются до вставки: `+7 *** ** 88`,
+  `a***@example.ru`. Маска применяется и к разрешённым текстовым полям
+  (например, названию услуги); UUID и hex-идентификаторы не считаются
+  телефоном.
+- `context` принимает только технические коды: строчные ключи, значения без
+  пробелов, `@`, `+`, заглавных и кириллицы. Телефоноподобные строки и числа
+  отклоняются отдельно. Причину в свободной форме писать нельзя — используйте
+  `reason_code`.
+- `input_hash` считается `hashAuditInput(value)`; сырой ввод AI/текста в
+  таблицу не пишется.
+
+Минимальные метрики R1 — `getAuditStats(pool, { from, to })`
+(`packages/core/src/services/audit.js`): количество событий, разбивка и доля
+источников за полуинтервал `[from, to)`. Отдельная метрика ошибок записи,
+экспорт и алерты требуют US-23/T-04 и записаны в TD-015.
+
+Проверки: `packages/core/test/unit/audit.test.js` (whitelist, маскирование,
+context, `input_hash`) и `packages/core/test/audit-store.test.js` (миграция,
+rollback вместе с изменением, запрет update/delete, маскирование, метрики).
+Существующий `createRequest` пишет аудит `request.create` в той же транзакции.
 
 ## Ответы API
 
@@ -547,13 +601,14 @@ TZ=UTC npm test     # проверка независимости дат от TZ
 ```
 
 `npm test` не требует БД. `npm run test:db` не читает `.env`: нужен явно
-переданный `TEST_DATABASE_URL`, имя БД обязано оканчиваться на `test`. Тест
+переданный `TEST_DATABASE_URL`, имя БД должно содержать сегмент `test`. Тест
 пересоздаёт схему `public` и прогоняет `packages/core/test/*.test.js`:
 миграции с нуля, advisory lock, checksum, порядок версий, откат транзакции,
 недоступная БД.
 
 Покрыто: конфиг и int64, статика/deny-list/кэш, Origin/тело/rate limit,
 валидация (границы, даты, чужие поля, honeypot), текст события, MAX-клиент
-(коды, таймаут, очередь, `close`), CLI и health. HTTP-тесты не используют
-реальный MAX, не читают `.env`; время и rate limit подменяются через
-`now`/`rateLimiter`.
+(коды, таймаут, очередь, `close`), CLI и health, аудит (append-only,
+whitelist, маскирование контактов, `input_hash`, метрики). HTTP-тесты не
+используют реальный MAX, не читают `.env`; время и rate limit подменяются
+через `now`/`rateLimiter`.

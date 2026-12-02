@@ -129,6 +129,10 @@ export function mapAuditEvent(row) {
     entityId: row.entity_id,
     before: row.before,
     after: row.after,
+    channel: row.channel,
+    context: row.context,
+    inputHash: row.input_hash,
+    confirmedBy: row.confirmed_by,
     createdAt: timestamp(row.created_at),
   };
 }

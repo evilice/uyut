@@ -88,11 +88,15 @@ test('TEST_DATABASE_URL защищает от рабочей БД', () => {
   assert.throws(() => testDatabaseUrl({}), /TEST_DATABASE_URL не задан/);
   assert.throws(
     () => testDatabaseUrl({ TEST_DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/uyut' }),
-    /должно оканчиваться на "test"/,
+    /имя должно содержать сегмент "test"/,
   );
   assert.throws(
     () => testDatabaseUrl({ TEST_DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/latest' }),
-    /должно оканчиваться на "test"/,
+    /имя должно содержать сегмент "test"/,
+  );
+  assert.throws(
+    () => testDatabaseUrl({ TEST_DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/contest' }),
+    /имя должно содержать сегмент "test"/,
   );
   assert.throws(
     () =>
@@ -105,6 +109,13 @@ test('TEST_DATABASE_URL защищает от рабочей БД', () => {
   assert.equal(
     testDatabaseUrl({ TEST_DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/uyut_test' }),
     'postgres://u:p@127.0.0.1:5432/uyut_test',
+  );
+  assert.equal(
+    testDatabaseUrl({
+      TEST_DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/uyut_test_audit',
+    }),
+    'postgres://u:p@127.0.0.1:5432/uyut_test_audit',
+    'отдельная тестовая БД с суффиксом должна приниматься',
   );
 });
 

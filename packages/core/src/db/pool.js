@@ -5,6 +5,12 @@ import { normalizeDatabaseError } from './errors.js';
 
 const { Pool } = pg;
 
+// Явный transaction-контекст для helper'ов, которые обязаны работать только
+// внутри withTransaction (например, appendAudit). Символ выставляется после
+// BEGIN и снимается до возврата клиента в пул: клиент, сохранённый после
+// транзакции, больше не считается транзакционным.
+export const TRANSACTION = Symbol('uyut.transaction');
+
 const DEFAULTS = {
   max: 10,
   idleTimeoutMillis: 30_000,
@@ -62,6 +68,7 @@ export async function withTransaction(pool, fn) {
 
   try {
     await client.query('BEGIN');
+    client[TRANSACTION] = true;
     const result = await fn(client);
     await client.query('COMMIT');
     return result;
@@ -73,6 +80,7 @@ export async function withTransaction(pool, fn) {
     }
     throw normalizeDatabaseError(error);
   } finally {
+    delete client[TRANSACTION];
     client.release();
   }
 }

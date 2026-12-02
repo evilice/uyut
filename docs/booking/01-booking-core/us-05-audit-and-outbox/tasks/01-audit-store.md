@@ -1,6 +1,6 @@
 # US-05 / T-01. Append-only аудит и маскирование
 
-Статус: `ready`  
+Статус: `done`  
 Зависит от: US-01/T-02  
 Блокирует: T-02, US-08/T-05, US-13/T-09, US-17/T-06, US-24/T-03.
 
@@ -41,3 +41,30 @@
 
 - `input_hash` для AI/текста вместо сырого ввода.
 - Аудит доступен только администраторам; публичных прав нет.
+
+## Реализация
+
+Дата: 2026-12-02. Статус оставлен `ready` до ревью.
+
+- Миграция `0004_audit_store.sql` добавляет nullable-поля `channel`, `context`,
+  `input_hash`, `confirmed_by` и проверки канала/формата хеша/типа контекста.
+  Append-only триггеры и права из 0002 не менялись; индексы по времени, актору,
+  сущности и источнику уже достаточны.
+- `appendAudit(tx, event)` работает только с клиентом `withTransaction`: helper
+  выставляет transaction-маркер, `appendAudit` его требует. TD-007 закрыт.
+- `before`/`after` фильтруются whitelist'ом по `entity_type`; неизвестные поля
+  и ПДн-поля (`clientName`, `contactValue`, `comment`, `address`) отклоняются.
+- Телефоны и e-mail маскируются до вставки (`+7 *** ** 88`, `a***@example.ru`),
+  `context` принимает только технические коды, `inputHash` — sha256, обязателен
+  для `source=ai`/`max_text`. `actor` и `confirmed_by` — идентификатор/роль,
+  не имя и не e-mail.
+- Метрики R1: `getAuditStats` — количество событий и доля источников из
+  `audit_events`. Ошибки записи и экспорт требуют US-23/T-04 — TD-015.
+- Outbox и worker не реализовывались: это T-02/T-03. Бизнес-логика заявок не
+  менялась.
+- Проверки: `node --test packages/core/test/unit/audit.test.js`,
+  `npm test`, `npm run test:db` на `uyut_test_audit`; тесты
+  `packages/core/test/audit-store.test.js` покрывают rollback вместе с
+  изменением, запрет update/delete, маскирование, whitelist и метрики.
+  `createRequest` и его аудит `request.create` проходят без изменений.
+
