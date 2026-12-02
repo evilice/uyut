@@ -4,9 +4,11 @@ import { createPool, TRANSACTION } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { resetDatabase } from '../../src/db/reset.js';
 
-// Имя тестовой БД обязано содержать сегмент "test": latest/contest и рабочие
-// имена не проходят. Это защита от DROP SCHEMA не в той базе.
-const TEST_DATABASE_NAME = /(^|[_-])test([_-]|$)/i;
+// Имя тестовой БД обязано оканчиваться на "test" или "test_<суффикс>"
+// (отдельная БД задачи/аудита: uyut_test_t04, uyut_test_audit):
+// latest/contest и рабочие имена не проходят. Это защита от DROP SCHEMA не в
+// той базе.
+const TEST_DATABASE_NAME = /(^|[_-])test(?:[_-](?:t\d+|audit))?$/i;
 
 function parseDatabaseUrl(url, name) {
   try {
@@ -26,9 +28,9 @@ export function assertTestConnectionString(url, env = process.env) {
 
   if (!TEST_DATABASE_NAME.test(database)) {
     throw new Error(
-      `TEST_DATABASE_URL указывает на БД "${database}", имя должно содержать ` +
-        'сегмент "test" (например, uyut_test или uyut_test_audit). ' +
-        'Отказ, чтобы не удалить рабочие данные.',
+      `TEST_DATABASE_URL указывает на БД "${database}", имя должно оканчиваться ` +
+        'на "test" или "test_<суффикс>" (например, uyut_test, uyut_test_t04, ' +
+        'uyut_test_audit). Отказ, чтобы не удалить рабочие данные.',
     );
   }
 

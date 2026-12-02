@@ -139,8 +139,14 @@ test('создание: заявка new, история, ключ и аудит
   assert.equal(audit.rows[0].after.id, result.request.id);
   assert.equal(audit.rows[0].after.source, 'site');
   const auditText = JSON.stringify(audit.rows[0].after);
+  for (const field of ['clientName', 'contactType', 'contactValue', 'comment', 'payload']) {
+    assert.equal(field in audit.rows[0].after, false, `${field} не дублируется в аудит`);
+  }
   assert.ok(!auditText.includes('Анна'), 'имя не дублируется в аудит');
-  assert.ok(!auditText.includes('908'), 'телефон не дублируется в аудит');
+  assert.ok(
+    !auditText.replace(/\D/g, '').includes('9085403888'),
+    'телефон не дублируется в аудит даже с разделителями',
+  );
   assert.ok(!auditText.includes('Хотим'), 'комментарий не дублируется в аудит');
 });
 

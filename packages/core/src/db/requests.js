@@ -148,6 +148,55 @@ export async function insertStatusHistory(executor, { requestId, actor, source }
   );
 }
 
+// Блокировка строки на время перехода: статус и версия проверяются уже
+// после неё, поэтому два администратора не проходят проверку одновременно.
+export async function lockRequestById(executor, id) {
+  const { rows } = await run(
+    executor,
+    'SELECT * FROM requests WHERE id = $1 FOR UPDATE',
+    [id],
+  );
+  return rows[0] ?? null;
+}
+
+// first_response_at фиксируется при первом ответе администратора и дальше не
+// перезаписывается. Системные/клиентские переходы его не выставляют.
+// updated_at поднимает триггер requests_touch_updated_at, version —
+// обязательный инкремент триггера requests_version_must_grow.
+export async function updateRequestStatus(executor, { id, to, now, markFirstResponse }) {
+  const { rows } = await run(
+    executor,
+    `UPDATE requests
+        SET status = $2,
+            version = version + 1,
+            first_response_at = CASE
+              WHEN $3::boolean THEN COALESCE(first_response_at, $4::timestamptz)
+              ELSE first_response_at
+            END
+      WHERE id = $1
+      RETURNING *`,
+    [id, to, Boolean(markFirstResponse), now],
+  );
+  return rows[0] ?? null;
+}
+
+// Переход пишется отдельной строкой append-only истории. from_status здесь
+// всегда не NULL: создание заявки остаётся единственной строкой без него.
+export async function insertStatusTransition(
+  executor,
+  { requestId, from, to, actor, source, reason, createdAt },
+) {
+  const { rows } = await run(
+    executor,
+    `INSERT INTO request_status_history
+       (request_id, from_status, to_status, actor, source, reason, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()))
+     RETURNING id`,
+    [requestId, from, to, actor, source, reason, createdAt ?? null],
+  );
+  return rows[0];
+}
+
 export async function insertIdempotencyKey(
   executor,
   { scope, key, requestId, requestHash, expiresAt, createdAt },

@@ -88,15 +88,15 @@ test('TEST_DATABASE_URL защищает от рабочей БД', () => {
   assert.throws(() => testDatabaseUrl({}), /TEST_DATABASE_URL не задан/);
   assert.throws(
     () => testDatabaseUrl({ TEST_DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/uyut' }),
-    /имя должно содержать сегмент "test"/,
+    /имя должно оканчиваться на "test"/,
   );
   assert.throws(
     () => testDatabaseUrl({ TEST_DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/latest' }),
-    /имя должно содержать сегмент "test"/,
+    /имя должно оканчиваться на "test"/,
   );
   assert.throws(
     () => testDatabaseUrl({ TEST_DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/contest' }),
-    /имя должно содержать сегмент "test"/,
+    /имя должно оканчиваться на "test"/,
   );
   assert.throws(
     () =>

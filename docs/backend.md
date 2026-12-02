@@ -74,9 +74,10 @@ TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run tes
 
 `db:reset` удаляет данные и всегда требует явного `ALLOW_DB_RESET=1`.
 `test:db` не читает `.env`: `TEST_DATABASE_URL` передаётся явно, имя БД должно
-содержать сегмент `test` (например, `uyut_test` или `uyut_test_audit`).
-Тестовый helper дополнительно отказывается работать, если строка совпадает с
-`DATABASE_URL`.
+оканчиваться на `test`, `test_tNN` или `test_audit` — отдельная БД
+задачи/аудита (например, `uyut_test`, `uyut_test_t04`,
+`uyut_test_audit`). Тестовый helper дополнительно отказывается
+работать, если строка совпадает с `DATABASE_URL`.
 
 В контейнере миграции запускаются тем же CLI:
 
@@ -319,6 +320,56 @@ transaction-маркер и снимает его до возврата клие
 context, `input_hash`) и `packages/core/test/audit-store.test.js` (миграция,
 rollback вместе с изменением, запрет update/delete, маскирование, метрики).
 Существующий `createRequest` пишет аудит `request.create` в той же транзакции.
+
+### Переходы статусов заявки
+
+Матрица и маскирование причины живут в
+`packages/core/src/domain/request-status.js`, транзакция — в
+`transitionRequest` (`packages/core/src/services/requests.js`):
+
+```js
+const { request, changed, event } = await transitionRequest(id, to, {
+  pool,
+  actor,          // кто меняет: admin-id, client, system
+  source,         // site/admin/admin_ui/max_callback/max_text/system/ai
+  reason,         // необязательный; контакты маскируются
+  inputHash,      // sha256 сырого ввода для source=ai/max_text
+  expectedVersion,
+  now,
+});
+```
+
+Разрешённые переходы:
+
+| Из | В |
+|---|---|
+| `new` | `pending`, `conflict`, `declined` |
+| `pending` | `confirmed`, `declined`, `cancelled`, `conflict` |
+| `conflict` | `pending`, `declined`, `cancelled` |
+| `confirmed` | `completed`, `no_show`, `cancelled` |
+| `declined`, `cancelled`, `completed`, `no_show` | нет |
+
+- Одна транзакция: `SELECT ... FOR UPDATE`, проверка статуса и
+  `expectedVersion`, `UPDATE` с `version + 1`, строка
+  `request_status_history`, аудит `request.status_change`. `first_response_at`
+  выставляется при первом переходе из административного источника
+  (`admin`, `admin_ui`, `max_callback`, `max_text`) или подтверждённой
+  AI-команды (`ai`), если ещё пуст, и дальше не перезаписывается; системные и
+  клиентские переходы его не запускают.
+- Повтор в тот же статус — no-op: история, аудит и версия не меняются.
+  Устаревшая `expectedVersion` в повторе всё равно даёт `409`, чтобы клиент
+  перечитал заявку.
+- Ошибки: `404 not_found`, `409 invalid_transition`, `409 version_conflict`.
+  Тексты не раскрывают SQL и ПДн.
+- История append-only, поэтому причина очищается до вставки: телефон,
+  e-mail, полное имя клиента и его части заменяются на `[телефон]`,
+  `[email]`, `[имя]`. Системные и автоматические источники передают коды
+  (`slot_conflict`), они проходят без изменений. В аудит причина не
+  дублируется — только статус и версия. Для `source=ai`/`max_text` передайте
+  `inputHash` сырого ввода (US-05/T-01): сам текст в аудит не попадает.
+- `changed: false` и `event: null` — повтор; успешный переход возвращает
+  доменный факт `{ requestId, from, to, actorId, source, reason }` для будущего
+  outbox/карточки.
 
 ## Ответы API
 
@@ -601,14 +652,18 @@ TZ=UTC npm test     # проверка независимости дат от TZ
 ```
 
 `npm test` не требует БД. `npm run test:db` не читает `.env`: нужен явно
-переданный `TEST_DATABASE_URL`, имя БД должно содержать сегмент `test`. Тест
-пересоздаёт схему `public` и прогоняет `packages/core/test/*.test.js`:
+оканчиваться на `test`, `test_tNN` или `test_audit` — отдельная БД
+задачи/аудита (например, `uyut_test`, `uyut_test_t04`,
+`uyut_test_audit`). Тестовый helper дополнительно отказывается
+работать, если строка совпадает с `DATABASE_URL`.
 миграции с нуля, advisory lock, checksum, порядок версий, откат транзакции,
 недоступная БД.
 
 Покрыто: конфиг и int64, статика/deny-list/кэш, Origin/тело/rate limit,
 валидация (границы, даты, чужие поля, honeypot), текст события, MAX-клиент
-(коды, таймаут, очередь, `close`), CLI и health, аудит (append-only,
-whitelist, маскирование контактов, `input_hash`, метрики). HTTP-тесты не
+(коды, таймаут, очередь, `close`), CLI и health, аудит
+(append-only, whitelist, маскирование контактов, `input_hash`,
+метрики), создание заявки и переходы статусов (матрица, версия,
+история, маскирование причины). HTTP-тесты не
 используют реальный MAX, не читают `.env`; время и rate limit подменяются
 через `now`/`rateLimiter`.

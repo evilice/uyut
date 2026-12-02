@@ -6,7 +6,7 @@
 // Контакты в аудит и логи не попадают.
 import { createHash } from 'node:crypto';
 
-import { appendAudit } from '../db/audit.js';
+import { AUDIT_SOURCES, appendAudit } from '../db/audit.js';
 import { mapRequest } from '../db/mappers.js';
 import { withTransaction } from '../db/pool.js';
 import {
@@ -16,9 +16,12 @@ import {
   insertIdempotencyKey,
   insertRequest,
   insertStatusHistory,
+  insertStatusTransition,
   isIdempotencyKeyConflict,
   loadResourceCatalog,
   loadServiceCatalog,
+  lockRequestById,
+  updateRequestStatus,
 } from '../db/requests.js';
 import {
   FORM_TYPES,
@@ -26,6 +29,12 @@ import {
   resolveResourceReference,
   resolveServiceReference,
 } from '../domain/request-contract.js';
+import {
+  STATUS_HISTORY_SOURCES,
+  STATUS_TRANSITION,
+  classifyStatusTransition,
+  sanitizeHistoryReason,
+} from '../domain/request-status.js';
 
 // Пометка в requests.dedupe_hint. Текст для админки выбирается на её слое,
 // чтобы не хранить в БД пользовательские ПДн и не фиксировать формулировку.
@@ -288,4 +297,161 @@ export async function createRequest(
     if (existing.request_hash !== requestHash) throw idempotencyConflict();
     return { request: mapRequest(existing), created: false };
   }
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// first_response_at — метрика первого ответа администратора. Прямые
+// административные действия и подтверждённые AI-команды (US-14/T-07) её
+// запускают; системные и клиентские переходы (конфликт слота, сайт) — нет.
+const ADMIN_RESPONSE_SOURCES = new Set([
+  'admin',
+  'admin_ui',
+  'max_callback',
+  'max_text',
+  'ai',
+]);
+
+function notFound() {
+  return new RequestServiceError('not_found', 'Заявка не найдена.', { status: 404 });
+}
+
+function invalidTransition() {
+  return new RequestServiceError(
+    'invalid_transition',
+    'Недопустимый переход статуса заявки.',
+    { status: 409 },
+  );
+}
+
+function versionConflict() {
+  return new RequestServiceError(
+    'version_conflict',
+    'Заявка уже изменена. Обновите данные и повторите действие.',
+    { status: 409 },
+  );
+}
+
+// audit_events.source уже, чем request_status_history.source: client-переходы
+// не должны создавать новый источник аудита. admin/site маппятся на
+// существующие значения, остальные источники совпадают.
+function auditSourceForTransition(source) {
+  if (AUDIT_SOURCES.has(source)) return source;
+  return source === 'admin' ? 'admin_ui' : 'system';
+}
+
+// Переход статуса заявки (US-02/T-04).
+//
+// Одна транзакция: FOR UPDATE, проверка допустимости и expectedVersion,
+// UPDATE с version + 1, append-only история и аудит. Повтор в тот же статус —
+// no-op без истории, аудита и роста версии, но только при актуальной версии:
+// устаревший клиент получает 409 и перечитывает заявку.
+export async function transitionRequest(
+  id,
+  to,
+  {
+    pool,
+    actor,
+    source,
+    reason = null,
+    expectedVersion,
+    inputHash = null,
+    now = new Date(),
+  } = {},
+) {
+  if (typeof id !== 'string' || !UUID_RE.test(id)) throw notFound();
+  if (!pool || typeof pool.connect !== 'function') {
+    throw new TypeError('transitionRequest: нужен пул PostgreSQL (options.pool).');
+  }
+  if (typeof actor !== 'string' || actor.trim() === '') {
+    throw new TypeError('transitionRequest: actor должен быть непустой строкой.');
+  }
+  if (!STATUS_HISTORY_SOURCES.includes(source)) {
+    throw new TypeError(
+      `transitionRequest: source должен быть одним из: ${STATUS_HISTORY_SOURCES.join(', ')}.`,
+    );
+  }
+  if (!Number.isInteger(expectedVersion) || expectedVersion < 1) {
+    throw new TypeError('transitionRequest: expectedVersion должен быть целым числом >= 1.');
+  }
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new TypeError('transitionRequest: options.now должен быть Date.');
+  }
+  if (reason !== null && typeof reason !== 'string') {
+    throw new TypeError('transitionRequest: reason должен быть строкой или null.');
+  }
+  if (inputHash !== null && typeof inputHash !== 'string') {
+    throw new TypeError('transitionRequest: inputHash должен быть строкой или null.');
+  }
+
+  const withinTransaction = async (client) => {
+    const row = await lockRequestById(client, id);
+    if (!row) throw notFound();
+
+    const transition = classifyStatusTransition(row.status, to);
+    if (transition === STATUS_TRANSITION.INVALID) throw invalidTransition();
+
+    // Версия проверяется до no-op: параллельный переход с той же версией
+    // должен получить 409, а не молчаливое подтверждение чужого решения.
+    if (row.version !== expectedVersion) throw versionConflict();
+
+    if (transition === STATUS_TRANSITION.NOOP) {
+      return { request: mapRequest(row), changed: false, event: null };
+    }
+
+    const historyReason = sanitizeHistoryReason(reason, {
+      source,
+      clientName: row.client_name,
+    });
+
+    const updated = await updateRequestStatus(client, {
+      id,
+      to,
+      now,
+      markFirstResponse: ADMIN_RESPONSE_SOURCES.has(source),
+    });
+    if (!updated) throw notFound();
+
+    await insertStatusTransition(client, {
+      requestId: id,
+      from: row.status,
+      to,
+      actor,
+      source,
+      reason: historyReason,
+      createdAt: now,
+    });
+
+    // В аудит только статус и версия: причина уже очищена для истории, но
+    // свободный текст в append-only audit_events не дублируется.
+    await appendAudit(client, {
+      actor,
+      source: auditSourceForTransition(source),
+      action: 'request.status_change',
+      entityType: 'request',
+      entityId: id,
+      inputHash,
+      before: { status: row.status, version: row.version },
+      after: {
+        status: updated.status,
+        version: updated.version,
+      },
+    });
+
+    return {
+      request: mapRequest(updated),
+      changed: true,
+      event: {
+        requestId: id,
+        from: row.status,
+        to,
+        actorId: actor,
+        source,
+        reason: historyReason,
+      },
+    };
+  };
+
+  return withTransaction(pool, withinTransaction);
 }
