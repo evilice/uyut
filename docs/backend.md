@@ -11,7 +11,7 @@ Node.js 20+ обслуживает статику и API в одном проц�
 | `apps/api/index.js` | Bootstrap: конфиг, MAX-клиент, HTTP-сервер, сигналы |
 | `apps/api/app.js` | Маршруты, статика, заголовки, Origin, тело, rate limit |
 | `apps/api/config.js` | Чтение и валидация env на старте |
-| `apps/api/validate.js` | Контракт полей, нормализация, тексты `422` |
+| `apps/api/validate.js` | HTTP-адаптер контракта заявки: старый формат `422` |
 | `apps/api/render.js` | Текст события для канала MAX |
 | `apps/api/max.js` | Клиент MAX Bot API, очередь и ошибки |
 | `apps/api/max-cli.js` | `max:check`, `max:chat-id`, `max:send-test` |
@@ -173,7 +173,9 @@ Deny-list возвращает `404` до `sirv`. Закрыты:
 - `contact` пустой → `Телефон`; неизвестное значение → `422`.
 - `phone`: 10–15 цифр. 11 цифр, начинающихся с `7` или `8`, нормализуются в
   `+7 (XXX) XXX-XX-XX`; остальные корректные номера сохраняются как введены.
-- `email` — это контакт в событии, не адрес отправки почты.
+- `email` — это контакт в событии, не адрес отправки почты. Значение
+  обрезается по краям и нормализуется в нижний регистр (схема заявки требует
+  нижний регистр для `contact_type = 'email'`).
 - Почтовой отправки нет: SMTP/SPF/DKIM/DMARC в проекте не используются.
 - `date` проверяется как календарная дата и время: часы 11–18, минуты `00`
   или `30`. Сравнение с «сейчас» идёт строками в `Europe/Saratov`, без
@@ -205,6 +207,28 @@ Deny-list возвращает `404` до `sirv`. Закрыты:
 ```
 
 При `contact = "E-mail"` вместо `phone` передаётся `email`.
+
+### Внутренний контракт заявки
+
+Правила и нормализация живут в
+`packages/core/src/domain/request-contract.js`; `apps/api/validate.js` — только
+адаптер старого HTTP-контракта. Контракт возвращает
+`{ ok: true, value }` или `{ ok: false, code, field, message }`, где `code` —
+явный код ошибки. Для старых полей `message` и `field` совпадают с каталогом
+ответов `422`, чтобы `/api/feedback` не менял контракт.
+
+`value` содержит структурированные поля для БД (`clientName`,
+`contactType/contactValue`, `desiredStartAt` в UTC, `people`, `address`,
+`priceSnapshot`, `serviceId`) и ссылки `serviceRef`/`resourceRef` для
+разрешения справочников, а также `payload` — сырой снимок только активных
+полей формы. Версию согласия выбирает сервер и передаёт опцией
+`consentVersion`; значение из формы не принимается. Honeypot возвращает
+`code = "honeypot"` до остальных проверок и не даёт `value`.
+
+Помимо кодов из старого каталога, внутренний контракт использует
+`source_invalid`, `consent_version_required`, `service_unavailable` и
+`reference_invalid`. Для `format` длиннее 60 символов сохраняется прежний
+текст `Поле «format» слишком длинное.` и код `format_too_long`.
 
 ## Ответы API
 

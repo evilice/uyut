@@ -1,6 +1,6 @@
 # US-02 / T-02. Валидация и нормализация заявки
 
-Статус: `ready`  
+Статус: `done`  
 Зависит от: T-01  
 Блокирует: T-03, US-19/T-01.
 
@@ -43,3 +43,33 @@
 - Старый ответ: `{ success, message, field? }`.
 - Новый внутренний результат: `{ ok: true, value }` или
   `{ ok: false, code, field, message }`.
+
+## Заметки
+
+- `normalizeRequest` возвращает структурированное значение (`clientName`,
+  `contactType/contactValue`, `desiredStartAt` в UTC, `people`, `address`,
+  `priceSnapshot`, `serviceId`, `serviceRef`, `resourceRef`) и `payload` —
+  сырой снимок только активных полей формы. Неактивный режим и неактивный
+  канал связи в `payload` не попадают.
+- `fields` в значении — нормализованное представление режима для старого
+  рендера MAX и будущих DTO: `workshop/date`, `format/guests/eventDate/place`,
+  `sum`. Структурированные поля остаются источником истины для расчётов.
+- Honeypot возвращает `code = 'honeypot'` до всех проверок и не даёт `value`;
+  вызывающий слой отвечает успехом, но не пишет строку и не отправляет
+  уведомление.
+- Версию согласия выбирает сервер и передаёт опцией `consentVersion`;
+  значение из формы не принимается. До US-24/T-01 старый адаптер использует
+  `CURRENT_CONSENT_VERSION = '2026-11-29'`.
+- `resolveServiceReference` — чистая функция поиска по `id`/`slug`/названию в
+  уже загруженном справочнике. Без справочника R1 `serviceId` остаётся `null`,
+  название мастер-класса сохраняется в `payload` и `fields.workshop`.
+  `serviceRef` и `resourceRef` — очищенные ссылки для T-03; произвольные
+  строки длиннее 255 символов отклоняются `reference_invalid`.
+- У мероприятия есть дата, но нет времени: `desiredStartAt` остаётся `null`,
+  чтобы лид не выглядел стартом в 00:00. Нормализованная дата хранится в
+  `fields.eventDate` и сыром `payload`.
+- Ошибки контракта — `code` из `REQUEST_ERROR`; старый HTTP-адаптер
+  `apps/api/validate.js` переводит их в прежние тексты и `field`.
+- Проверки: `npm test` (unit + адаптер), `TZ=UTC npm test`,
+  `npm run test:db` (integration: значение вставляется в `requests`,
+  honeypot/невалидные данные не создают строку).

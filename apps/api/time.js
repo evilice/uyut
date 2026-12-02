@@ -1,22 +1,9 @@
 // Время мастерской — Europe/Saratov (UTC+4), независимо от TZ сервера.
-// Сравнение дат в validate.js идёт строками, поэтому части берутся из Intl.
+// Сами правила зоны живут в packages/core; здесь — только их реэкспорт для
+// HTTP-слоя и форматирование дат события MAX.
+import { nowInSaratov } from '../../packages/core/src/domain/time.js';
 
-export function nowInSaratov(now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Saratov',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(now);
-  const get = (type) => parts.find((p) => p.type === type).value;
-  return {
-    ymd: `${get('year')}-${get('month')}-${get('day')}`,
-    hm: `${get('hour')}:${get('minute')}`,
-  };
-}
+export { nowInSaratov };
 
 // 'YYYY-MM-DD' → 'DD.MM (дд)'; 'YYYY-MM-DDTHH:mm' → 'DD.MM (дд) HH:mm'.
 // Год добавляется ('DD.MM.YYYY (дд)'), только если отличается от currentYear.

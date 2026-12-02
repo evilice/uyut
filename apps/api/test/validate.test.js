@@ -68,6 +68,9 @@ test('contact: пусто → Телефон, неизвестное → 422', (
   assert.equal(validate({ ...booking(), contact: '' }).contact, 'Телефон');
   assert.equal(validate({ ...booking(), contact: undefined }).contact, 'Телефон');
   expect422({ ...booking(), contact: 'WhatsApp' }, 'contact', 'Выберите способ связи.');
+  for (const contact of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+    expect422({ ...booking(), contact }, 'contact', 'Выберите способ связи.');
+  }
 });
 
 test('phone: обязательность, 10–15 цифр, длина 25', () => {
@@ -202,6 +205,31 @@ test('чужие поля режима не читаются и не попад�
   for (const key of ['workshop', 'people', 'date', 'sum']) {
     assert.equal(key in event, false);
   }
+});
+
+test('служебные service/resource-ключи старой формы игнорируются', () => {
+  const result = validate({
+    ...booking(),
+    serviceId: 'x'.repeat(300),
+    service_id: 'vaza',
+    serviceSlug: 'vaza',
+    service: 'x'.repeat(300),
+    resourceId: 'x'.repeat(300),
+    resource_id: 'resource',
+    resourceSlug: 'resource',
+    resource: 'x'.repeat(300),
+  });
+  assert.equal(result.formType, 'booking');
+  assert.equal(result.workshop, 'Гончарный круг');
+  assert.equal('serviceId' in result, false);
+});
+
+test('format > 60 сохраняет прежний fallback-текст старого адаптера', () => {
+  const event = {
+    formType: 'event', name: 'Анна', phone: '89085403888',
+    personalDataConsent: 'Да', format: 'x'.repeat(61),
+  };
+  expect422(event, 'format', 'Поле «format» слишком длинное.');
 });
 
 test('workshop: пусто допустимо, ≤120', () => {
