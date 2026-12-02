@@ -13,8 +13,8 @@
 - `confirm` → `confirmRequest` с `source=max_callback`, версией заявки и
   обработкой конфликта/альтернатив.
 - `decline` → `declineRequest`, причина необязательна; сохраняется, если есть.
-- `take` → `assigned_to`/`assigned_at`, без смены статуса; другие
-  администраторы могут перехватить.
+- `take` → `assigned_to`/`assigned_at` и `version = version + 1`, без смены
+  статуса; другие администраторы могут перехватить.
 - `contact_attempt` → запись `request_notes` типа `contact_attempt`, без смены
   статуса; `contacted` доступен из мини-приложения.
 - `request_notes`: `request_id`, `author_id`, `type`

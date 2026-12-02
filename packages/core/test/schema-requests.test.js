@@ -111,8 +111,9 @@ async function insertHistory(client, overrides = {}) {
 }
 
 // Ожидаемая ошибка внутри общей транзакции: savepoint сохраняет возможность
-// продолжить проверку после отклонённого запроса.
-async function expectFailure(client, action, pattern, message) {
+// продолжить проверку после отклонённого запроса. Дополнительно можно
+// зафиксировать SQLSTATE и имя constraint.
+async function expectFailure(client, action, pattern, message, expected = {}) {
   await client.query('SAVEPOINT expected_failure');
   let error;
   try {
@@ -127,6 +128,12 @@ async function expectFailure(client, action, pattern, message) {
   }
 
   assert.match(error.message, pattern, message);
+  if (expected.code !== undefined) {
+    assert.equal(error.code, expected.code, message);
+  }
+  if (expected.constraint !== undefined) {
+    assert.equal(error.constraint, expected.constraint, message);
+  }
   await client.query('ROLLBACK TO SAVEPOINT expected_failure');
   await client.query('RELEASE SAVEPOINT expected_failure');
 }
@@ -239,6 +246,7 @@ test('версия заявки может только возрастать', a
         ),
       /requests\.version должен возрастать/,
       'изменение без инкремента версии должно отклоняться',
+      { code: '23514', constraint: 'requests_version_must_grow' },
     );
 
     await client.query(
@@ -263,6 +271,47 @@ test('версия заявки может только возрастать', a
           [REQUEST_ID],
         ),
       /requests\.version должен возрастать/,
+      'равная версия не является ростом',
+      { code: '23514', constraint: 'requests_version_must_grow' },
+    );
+  });
+});
+
+test('bulk UPDATE без роста версии откатывает все строки', async () => {
+  await resetAndMigrate(pool);
+
+  await withRollback(pool, async (client) => {
+    await insertRequest(client);
+    await insertRequest(client, { id: OTHER_REQUEST_ID });
+
+    await client.query('UPDATE requests SET version = version + 1');
+    const grown = await client.query(
+      'SELECT version FROM requests ORDER BY id',
+    );
+    assert.deepEqual(
+      grown.rows.map((row) => row.version),
+      [2, 2],
+      'bulk UPDATE с version + 1 должен обновить обе заявки',
+    );
+
+    await expectFailure(
+      client,
+      () => client.query("UPDATE requests SET status = 'pending'"),
+      /requests\.version должен возрастать/,
+      'bulk UPDATE без инкремента должен откатиться целиком',
+      { code: '23514', constraint: 'requests_version_must_grow' },
+    );
+
+    const unchanged = await client.query(
+      'SELECT status, version FROM requests ORDER BY id',
+    );
+    assert.deepEqual(
+      unchanged.rows.map((row) => [row.status, row.version]),
+      [
+        ['new', 2],
+        ['new', 2],
+      ],
+      'частичного bulk-обновления быть не должно',
     );
   });
 });

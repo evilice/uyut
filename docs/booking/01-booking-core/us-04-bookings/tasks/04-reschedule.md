@@ -42,9 +42,14 @@
 
 - `409 booking_conflict` содержит `reasons` и `alternatives` только для
   админского ответа.
+- При синхронизации `requests.desired_start_at` обновляется и
+  `requests.version`; карточка получает новую версию заявки, если показывает её.
 
 ## Заметки
 
 - `request_status_history` из US-02/T-01 хранит только смены статуса. Перенос
   не меняет `requests.status`, поэтому его событие пишется в `audit_events`
   (и outbox), а не в историю статусов.
+- `requests.desired_start_at` меняется тем же `UPDATE`, что и
+  `version = version + 1`: триггер US-02/T-01 отклонит изменение без роста
+  версии, и транзакция переноса откатится.
