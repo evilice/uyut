@@ -88,6 +88,37 @@ export function mapSettingVersion(row) {
   };
 }
 
+// Заявка: числа-последовательности (number) и numeric (price_snapshot)
+// остаются строками, чтобы не терять точность. Даты — ISO-строки.
+export function mapRequest(row) {
+  return {
+    id: row.id,
+    number: row.number,
+    source: row.source,
+    formType: row.form_type,
+    status: row.status,
+    clientName: row.client_name,
+    contactType: row.contact_type,
+    contactValue: row.contact_value,
+    comment: row.comment,
+    payload: row.payload,
+    consentVersion: row.consent_version,
+    serviceId: row.service_id,
+    resourceId: row.resource_id,
+    desiredStartAt: timestamp(row.desired_start_at),
+    people: row.people,
+    address: row.address,
+    priceSnapshot: row.price_snapshot,
+    firstResponseAt: timestamp(row.first_response_at),
+    dedupeHint: row.dedupe_hint,
+    assignedTo: row.assigned_to,
+    assignedAt: timestamp(row.assigned_at),
+    version: row.version,
+    createdAt: timestamp(row.created_at),
+    updatedAt: timestamp(row.updated_at),
+  };
+}
+
 export function mapAuditEvent(row) {
   return {
     id: row.id,

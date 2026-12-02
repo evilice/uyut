@@ -207,6 +207,12 @@ export function normalizePhone(value) {
 const EMAIL_RE =
   /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
 
+// Телефон состоит только из цифр и телефонных разделителей. Пробельные
+// символы (включая NBSP/Unicode) нормализуются в один ASCII-пробел до проверки.
+// Количество цифр проверяется отдельно; буквы и произвольный текст (TD-013)
+// не проходят.
+const PHONE_RE = /^[\d ()+\-.]*$/;
+
 export function isEmail(value) {
   return EMAIL_RE.test(String(value));
 }
@@ -280,6 +286,25 @@ export function resolveServiceReference(reference, services = []) {
   };
 }
 
+// Поиск ресурса по id/названию в загруженном справочнике. Как и у услуги,
+// неоднозначное имя не угадывается. Неактивный ресурс не связывается с заявкой:
+// отдельного кода ошибки в контракте формы нет.
+export function resolveResourceReference(reference, resources = []) {
+  const ref = typeof reference === 'string' ? reference.trim() : '';
+  if (ref === '') return null;
+  const catalog = Array.isArray(resources) ? resources : [];
+  const matches = catalog.filter(
+    (resource) => resource && (resource.id === ref || resource.name === ref),
+  );
+  if (matches.length !== 1) return null;
+  const resource = matches[0];
+  if (resource.active === false) return null;
+  return {
+    id: resource.id ?? null,
+    name: resource.name ?? null,
+  };
+}
+
 function buildValue(data, { now, source, consentVersion, services }) {
   if (!REQUEST_SOURCES.includes(source)) {
     fail(REQUEST_ERROR.SOURCE_INVALID, 'source', MESSAGES.sourceInvalid);
@@ -324,12 +349,22 @@ function buildValue(data, { now, source, consentVersion, services }) {
       fail(REQUEST_ERROR.EMAIL_INVALID, 'email', MESSAGES.emailInvalid);
     }
   } else {
+    // Телефон — строковое поле. JSON-число (в том числе дробное или
+    // отрицательное) не является телефоном и не должно проходить через
+    // общее приведение readField.
+    const rawPhone = data?.phone;
+    if (rawPhone !== undefined && rawPhone !== null && typeof rawPhone !== 'string') {
+      fail(REQUEST_ERROR.PHONE_INVALID, 'phone', MESSAGES.phoneInvalid);
+    }
     phone = readField(data, 'phone', 'phone', 25);
     if (phone === '') {
       fail(REQUEST_ERROR.PHONE_REQUIRED, 'phone', MESSAGES.phoneRequired);
     }
+    // NBSP и другие Unicode-пробелы не должны делать одинаковые номера
+    // разными для поиска; контрольные символы уже убраны readField.
+    phone = phone.replace(/\s+/g, ' ');
     const digits = phone.replace(/\D/g, '');
-    if (digits.length < 10 || digits.length > 15) {
+    if (!PHONE_RE.test(phone) || digits.length < 10 || digits.length > 15) {
       fail(REQUEST_ERROR.PHONE_INVALID, 'phone', MESSAGES.phoneInvalid);
     }
     phone = normalizePhone(phone);

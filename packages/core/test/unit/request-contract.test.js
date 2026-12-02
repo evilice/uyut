@@ -178,6 +178,21 @@ test('коды и тексты ошибок совпадают с docs/backend.m
     field: 'phone',
     message: 'Укажите корректный номер телефона.',
   });
+  expectError({ ...booking(), phone: 'call me 9085403888' }, {
+    code: REQUEST_ERROR.PHONE_INVALID,
+    field: 'phone',
+    message: 'Укажите корректный номер телефона.',
+  });
+  expectError({ ...booking(), phone: 9085403888 }, {
+    code: REQUEST_ERROR.PHONE_INVALID,
+    field: 'phone',
+    message: 'Укажите корректный номер телефона.',
+  });
+  expectError({ ...booking(), phone: 9085403888.5 }, {
+    code: REQUEST_ERROR.PHONE_INVALID,
+    field: 'phone',
+    message: 'Укажите корректный номер телефона.',
+  });
   expectError({ ...booking(), phone: '+7 (908) 540-38-88 доб. 12345' }, {
     code: REQUEST_ERROR.PHONE_TOO_LONG,
     field: 'phone',
@@ -293,11 +308,22 @@ test('date: формат, календарь, окно 11:00–18:30, шаг 30 
 
 test('границы: name 80, phone 25 и 10–15 цифр, email 254, workshop 120, place 200, comment 1500', () => {
   assert.equal(normalize({ ...booking(), name: 'я'.repeat(80) }).value.clientName.length, 80);
-  const phone25 = `89085403888${' x'.repeat(7)}`;
+  const phone25 = '+7  (908) 540-38-88 -- --';
   assert.equal(phone25.length, 25);
   assert.equal(normalize({ ...booking(), phone: phone25 }).value.contactValue, '+7 (908) 540-38-88');
+  expectError({ ...booking(), phone: `${phone25}-` }, {
+    code: REQUEST_ERROR.PHONE_TOO_LONG,
+    field: 'phone',
+    message: 'Поле «Телефон» слишком длинное.',
+  });
   assert.equal(normalize({ ...booking(), phone: '1234567890' }).value.contactValue, '1234567890');
   assert.equal(normalize({ ...booking(), phone: '123456789012345' }).value.contactValue, '123456789012345');
+  assert.equal(normalize({ ...booking(), phone: '+7.908.540.38.88' }).value.contactValue, '+7 (908) 540-38-88');
+  assert.equal(
+    normalize({ ...booking(), phone: '908\u00A0540\u00A03888' }).value.contactValue,
+    '908 540 3888',
+    'Unicode-пробелы нормализуются в один обычный',
+  );
   const local = 'a'.repeat(64);
   const domain254 = `${'b'.repeat(61)}.${'c'.repeat(61)}.${'d'.repeat(61)}.eee`;
   assert.equal(

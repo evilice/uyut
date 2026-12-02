@@ -77,6 +77,9 @@ test('phone: обязательность, 10–15 цифр, длина 25', () 
   expect422({ ...booking(), phone: '' }, 'phone', 'Укажите телефон.');
   expect422({ ...booking(), phone: '123456789' }, 'phone', 'Укажите корректный номер телефона.');
   expect422({ ...booking(), phone: '1234567890123456' }, 'phone', 'Укажите корректный номер телефона.');
+  expect422({ ...booking(), phone: 'call me 9085403888' }, 'phone', 'Укажите корректный номер телефона.');
+  expect422({ ...booking(), phone: 9085403888 }, 'phone', 'Укажите корректный номер телефона.');
+  expect422({ ...booking(), phone: -9085403888 }, 'phone', 'Укажите корректный номер телефона.');
   expect422({ ...booking(), phone: '+7 (908) 540-38-88 доб. 12345' }, 'phone', 'Поле «Телефон» слишком длинное.');
   assert.equal(validate({ ...booking(), phone: '9085403888' }).phone, '9085403888');
   assert.equal(validate({ ...booking(), phone: '4915112345678' }).phone, '4915112345678');
@@ -105,6 +108,9 @@ test('каналы взаимоисключающие: неактивное по
   const byEmail = validate({ ...booking(), contact: 'E-mail', email: 'anna@example.org', phone: 'мусор' });
   assert.equal(byEmail.phone, '');
   assert.equal(byEmail.email, 'anna@example.org');
+  const byEmailNumeric = validate({ ...booking(), contact: 'E-mail', email: 'anna@example.org', phone: 9085403888 });
+  assert.equal(byEmailNumeric.phone, '');
+  assert.equal(byEmailNumeric.email, 'anna@example.org');
   const byPhone = validate({ ...booking(), email: 'мусор' });
   assert.equal(byPhone.email, '');
   assert.equal(byPhone.phone, '+7 (908) 540-38-88');
@@ -278,10 +284,10 @@ test('readField: типы, trim, длина в кодпоинтах', () => {
 });
 
 test('границы длины: phone 25/26, comment 1500/1501, place 200/201, workshop 120/121', () => {
-  const phone25 = `89085403888${' x'.repeat(7)}`; // 25 символов, 11 цифр
+  const phone25 = '+7  (908) 540-38-88 -- --'; // 25 символов, 11 цифр
   assert.equal(phone25.length, 25);
   assert.equal(validate({ ...booking(), phone: phone25 }).phone, '+7 (908) 540-38-88');
-  expect422({ ...booking(), phone: `${phone25}y` }, 'phone', 'Поле «Телефон» слишком длинное.');
+  expect422({ ...booking(), phone: `${phone25}-` }, 'phone', 'Поле «Телефон» слишком длинное.');
   assert.equal(validate({ ...booking(), comment: 'я'.repeat(1500) }).comment.length, 1500);
   const event = {
     formType: 'event', name: 'Анна', phone: '89085403888', personalDataConsent: 'Да', format: 'Корпоратив',
