@@ -15,7 +15,10 @@
     "test:db": "node --test --test-concurrency=1 packages/core/test/*.test.js packages/core/test/unit/*.test.js",
     "max:check": "bash -c 'set -a; . ./.env; set +a; exec node apps/api/max-cli.js check'",
     "max:chat-id": "bash -c 'set -a; . ./.env; set +a; exec node apps/api/max-cli.js chat-id'",
-    "max:send-test": "bash -c 'set -a; . ./.env; set +a; exec node apps/api/max-cli.js send-test'"
+    "max:send-test": "bash -c 'set -a; . ./.env; set +a; exec node apps/api/max-cli.js send-test'",
+    "worker": "bash -c 'set -a; [ -f .env ] && . ./.env; set +a; exec node apps/worker/index.js'",
+    "worker:stats": "bash -c 'set -a; [ -f .env ] && . ./.env; set +a; exec node apps/worker/cli.js stats'",
+    "worker:retry": "bash -c 'set -a; [ -f .env ] && . ./.env; set +a; exec node apps/worker/cli.js retry \"$@\"' _"
   },
   "dependencies": {
     "pg": "^8.23.1",

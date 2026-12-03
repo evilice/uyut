@@ -54,6 +54,11 @@ User Stories и правила декомпозиции. Декомпозици�
   заявки сайта в БД не попадают, а очередь MAX остаётся в памяти процесса.
 - Платформа PostgreSQL готова: сервис `db`, пул, миграции, тестовая БД и
   integration-тесты (`npm run db:migrate`, `npm run test:db`).
+- Worker outbox готов на уровне движка (`packages/core/src/services/outbox-worker.js`,
+  процесс `apps/worker`): аренда через `SKIP LOCKED`, повторы с backoff,
+  dead-letter, ручной повтор и метрики очереди. Доставку в MAX подключает
+  US-05/T-04; до этого процесс завершается с понятной ошибкой, а события
+  остаются в БД.
 
 ## Структура репозитория
 
@@ -66,7 +71,7 @@ User Stories и правила декомпозиции. Декомпозици�
 | `content/workshops.json` | Источник текстов, цен и тегов каталога |
 | `apps/web/assets/img/` | Собранные AVIF/WebP-варианты, JPEG для `og:image` |
 | `apps/api/` | Node-сервер и тесты (`apps/api/test/`) |
-| `apps/admin/`, `apps/worker/` | Появятся с мини-приложением и фоновыми задачами |
+| `apps/admin/`, `apps/worker/` | Мини-приложение (позже) и процесс worker'а outbox |
 | `packages/` | Общий домен и доступ к PostgreSQL (`packages/core`), миграции |
 | `deploy/` | nginx-конфиг, выдача и продление TLS (Let's Encrypt) |
 | `tools/` | Генераторы изображений, каталога, фавиконов и регресс-тесты |

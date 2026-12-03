@@ -12,8 +12,9 @@
 ## Объём
 
 - `outbox_events`: `id`, `type`, `version`, `payload`, `status`
-  (`pending`/`sent`/`failed`/`dead`), `attempts`, `next_attempt_at`,
-  `last_error`, `dedupe_key`, `occurred_at`, `created_at`, `sent_at`.
+  (`pending`/`sent`/`failed`/`dead`), `attempts`, `claim_seq`,
+  `next_attempt_at`, `last_error`, `dedupe_key`, `occurred_at`, `created_at`,
+  `sent_at`.
 - Уникальный индекс по `dedupe_key` для идемпотентности producer'а.
 - Каталог типов событий и версий payload:
   `request.created`, `request.status_changed`, `alert.raised`.

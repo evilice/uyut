@@ -92,6 +92,19 @@ const CALENDAR_BLOCK_FIELDS = new Set([
 // note календарной блокировки — свободный текст, поэтому в аудит не пишется.
 const SETTING_FIELDS = new Set(['key', 'value', 'version']);
 
+// Dead-letter: только метаданные очереди. payload после успешной отправки
+// очищен, а до неё может содержать IDs и технические коды, но не ПДн.
+const OUTBOX_EVENT_FIELDS = new Set([
+  'id',
+  'type',
+  'version',
+  'status',
+  'attempts',
+  'lastError',
+  'nextAttemptAt',
+  'sentAt',
+]);
+
 export const AUDIT_ENTITY_FIELDS = {
   request: REQUEST_FIELDS,
   service: SERVICE_FIELDS,
@@ -99,6 +112,7 @@ export const AUDIT_ENTITY_FIELDS = {
   working_hours: WORKING_HOURS_FIELDS,
   calendar_block: CALENDAR_BLOCK_FIELDS,
   setting: SETTING_FIELDS,
+  outbox_event: OUTBOX_EVENT_FIELDS,
 };
 
 const ACTION_RE = /^[a-z][a-z0-9_.:-]{0,63}$/;

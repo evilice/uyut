@@ -129,6 +129,9 @@ export function mapOutboxEvent(row) {
     payload: row.payload,
     status: row.status,
     attempts: row.attempts,
+    // bigint приходит строкой; счётчик захватов не превышает безопасное
+    // целое на практике, а worker'у нужен number для fencing-сравнений.
+    claimSeq: row.claim_seq === null || row.claim_seq === undefined ? null : Number(row.claim_seq),
     nextAttemptAt: timestamp(row.next_attempt_at),
     lastError: row.last_error,
     dedupeKey: row.dedupe_key,

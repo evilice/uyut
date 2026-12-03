@@ -296,8 +296,8 @@ transaction-маркер и снимает его до возврата клие
 Правила записи:
 
 - `before`/`after` проходят whitelist по `entity_type` (`request`, `service`,
-  `resource`, `working_hours`, `calendar_block`, `setting`); неизвестное поле
-  — ошибка вызывающего кода. Имя клиента, контакт, комментарий, адрес и
+  `resource`, `working_hours`, `calendar_block`, `setting`, `outbox_event`);
+  неизвестное поле — ошибка вызывающего кода. Имя клиента, контакт, комментарий, адрес и
   свободный текст в whitelist не входят. Новая сущность или поле добавляются
   в `AUDIT_ENTITY_FIELDS` в задаче, которая вводит аудит этой сущности.
 - Телефоны и e-mail маскируются до вставки: `+7 *** ** 88`,
@@ -326,8 +326,9 @@ rollback вместе с изменением, запрет update/delete, ма�
 Очередь `outbox_events` (`packages/core/migrations/0005_outbox.sql`) хранит
 события, которые нельзя терять при рестарте процесса. Producer
 (`enqueueOutbox`, `packages/core/src/db/outbox.js`) пишет событие в той же
-транзакции, что и изменение домена, и не отправляет сообщения сам. Worker и
-доставка в MAX — US-05/T-03…T-04.
+транзакции, что и изменение домена, и не отправляет сообщения сам. Worker
+(`packages/core/src/services/outbox-worker.js`, процесс `apps/worker`) забирает
+события и передаёт их адаптеру `deliver(event)`; адаптер MAX — US-05/T-04.
 
 Поля:
 
@@ -336,7 +337,8 @@ rollback вместе с изменением, запрет update/delete, ма�
 | `type`, `version` | тип из каталога и версия контракта payload |
 | `payload` | только IDs, статусы и технические коды; ПДн нет; worker очистит после успешной отправки (T-03) |
 | `status` | `pending`, `sent`, `failed`, `dead` |
-| `attempts`, `next_attempt_at` | счётчик и время следующей попытки |
+| `attempts`, `next_attempt_at` | счётчик попыток и время следующей попытки |
+| `claim_seq` | fencing-токен worker'а: растёт при каждом захвате, не сбрасывается ручным повтором |
 | `last_error` | причина последней ошибки без секретов |
 | `dedupe_key` | уникальный идентификатор бизнес-факта, а не попытки доставки |
 | `occurred_at`, `created_at`, `sent_at` | время факта, постановки в очередь и успешной отправки |
@@ -365,10 +367,69 @@ rollback вместе с изменением, запрет update/delete, ма�
   (`packages/core/src/services/outbox.js`): созданные события по типам и
   статусам за `[from, to)`, и `getOutboxWriteErrors()`
   (`packages/core/src/db/outbox.js`): кумулятивные ошибки записи по
-  техническому коду без SQL и ПДн. Lag, attempts, dead-letter, ошибки worker'а,
-  экспорт и сброс счётчика — T-03/T-06 и US-23/T-04.
+  техническому коду без SQL и ПДн. Lag, attempts, dead-letter, возраст
+  старейшего события и ошибки worker'а — `getOutboxQueueStats` и
+  `getOutboxWorkerErrors` (T-03); экспорт и алерты — US-23/T-04, расширенные
+  тесты сбоев — US-05/T-06.
 - `booking.*`, `digest.*` и `reminder.*` добавляются вместе со своими
   producer'ами в US-04 и US-09; контракт события от этого не меняется.
+
+### Worker outbox
+
+Worker — отдельный процесс `apps/worker` с циклом и graceful shutdown.
+Бизнес-логика и SQL живут в `packages/core`, процесс только собирает пул,
+адаптер доставки и цикл.
+
+- **Выборка.** `claimOutboxBatch` одной транзакцией берёт до `OUTBOX_BATCH_SIZE`
+  событий `pending`/`failed` с `next_attempt_at <= now()` через
+  `FOR UPDATE SKIP LOCKED`. Два worker'а не возьмут одну строку.
+- **Аренда.** На время обработки `next_attempt_at` сдвигается на
+  `OUTBOX_LEASE_MS` и продлевается непосредственно перед каждой доставкой.
+  Если процесс упал, после аренды событие снова готово. `attempts` растёт при
+  каждом захвате — это попытки, а не успешные отправки. Если одна доставка
+  длится дольше аренды, at-least-once допускает повтор; `dedupeKey` передаётся
+  адаптеру.
+- **Fencing.** Запись результата и продление аренды проверяют `claim_seq`,
+  который растёт при каждом захвате и не сбрасывается ручным повтором
+  dead-letter. Старая аренда не может перезаписать `sent`/`failed`/`dead`
+  новой.
+- **Результат.** Успех: `sent`, `sent_at`, `payload = '{}'`; метаданные и
+  `dedupe_key` остаются. Временная ошибка: `failed`, `next_attempt_at` с
+  экспоненциальной задержкой и jitter ±20% (`OUTBOX_RETRY_BASE_MS`,
+  `OUTBOX_RETRY_MAX_MS`). Постоянная ошибка или `attempts >=
+  OUTBOX_MAX_ATTEMPTS`: `dead`, `last_error` — только технический код.
+- **Классификация.** 408/425/429/5xx и коды сети/таймаута — retry; остальные
+  4xx и `payload`/`access`/`too_long` — permanent. `MaxNotConfiguredError`
+  (401/нет токена) сводится к permanent `max_config`. Адаптер может явно
+  передать `retryable`. Неизвестная ошибка считается временной, пока не
+  исчерпаны попытки: событие не теряется, но и не зацикливается.
+- **Идемпотентность.** Гарантия — at-least-once. `event.dedupeKey` передаётся
+  адаптеру; если процесс упал между доставкой и записью `sent`, событие будет
+  повторено, и адаптер T-04 обязан не создать второе сообщение по тому же
+  ключу.
+- **Метрики.** `getOutboxQueueStats` — количество по статусам, `due`,
+  `exhausted`, возраст старейшего неотправленного, ближайшая попытка и
+  максимум `attempts`. `getOutboxWorkerErrors` — кумулятивные ошибки worker'а
+  по техническому коду. Экспорт и алерты — US-23/T-04, расширенные тесты
+  сбоев — US-05/T-06.
+- **Dead-letter.** `retryDeadOutboxEvent(pool, id, { actor, role })` принимает
+  только `admin`/`owner`, переводит `dead` в `failed` с `attempts = 0` и пишет
+  аудит `outbox.dead_retry` в той же транзакции. HTTP/UI — US-13.
+- **CLI.** `npm run worker:stats`; `npm run worker:retry -- <id> --actor <id>
+  --role admin|owner`. Для запуска процесса нужен `DATABASE_URL`; до T-04
+  `apps/worker/index.js` завершается с понятной ошибкой, потому что адаптер
+  MAX ещё не подключён.
+- **Конфигурация.** `DATABASE_URL`; `OUTBOX_POLL_MS` (1000),
+  `OUTBOX_BATCH_SIZE` (20), `OUTBOX_LEASE_MS` (60000),
+  `OUTBOX_MAX_ATTEMPTS` (8), `OUTBOX_RETRY_BASE_MS` (1000),
+  `OUTBOX_RETRY_MAX_MS` (300000), `OUTBOX_HEARTBEAT_MS` (30000).
+- **Логи.** Только тип события и технический код (`outbox.retry`,
+  `outbox.dead`, `worker.heartbeat`); текст события, контакты, токен и chat id
+  не логируются.
+
+Проверки: `packages/core/test/unit/outbox-worker.test.js` (коды, retry,
+классификация), `packages/core/test/outbox-worker.test.js` (схема, аренда,
+SKIP LOCKED, повторы, dead, max attempts, ручной повтор, метрики, shutdown).
 
 Проверки: `packages/core/test/unit/outbox-events.test.js` (каталог, формы
 payload, отсутствие ПДн, `dedupeKey`, `occurredAt`),

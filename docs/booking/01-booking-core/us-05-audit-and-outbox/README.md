@@ -51,8 +51,8 @@
 
 `audit_events`, `outbox_events`.  
 Поля outbox: `id`, `type`, `version`, `payload`, `status`, `attempts`,
-`next_attempt_at`, `last_error`, `dedupe_key`, `occurred_at`, `created_at`,
-`sent_at`.
+`claim_seq`, `next_attempt_at`, `last_error`, `dedupe_key`, `occurred_at`,
+`created_at`, `sent_at`.
 
 ## Сценарии / Acceptance criteria
 
@@ -106,7 +106,7 @@
 
 ## Задачи
 
-T-01 и T-02 — `done`, остальные задачи в статусе `ready`. Общие решения,
+T-01, T-02 и T-03 — `done`, остальные задачи в статусе `ready`. Общие решения,
 формат и проверки — в
 [`DECOMPOSITION.md`](../../DECOMPOSITION.md).
 

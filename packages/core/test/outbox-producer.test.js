@@ -94,6 +94,7 @@ test('миграция создаёт очередь и её ограничен�
     'payload',
     'status',
     'attempts',
+    'claim_seq',
     'next_attempt_at',
     'last_error',
     'dedupe_key',

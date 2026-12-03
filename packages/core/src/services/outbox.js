@@ -1,10 +1,40 @@
-// Минимальные метрики outbox для R1 (US-05/T-02).
+// Минимальные метрики outbox для R1 (US-05/T-02/T-03).
 //
 // Источник истины — сама очередь: SQL-агрегат не требует отдельной
 // инфраструктуры. Здесь видны созданные события по типам и распределение по
-// статусам. Lag, attempts, dead-letter, возраст старейшего события и ошибки
-// worker'а добавляет T-03/T-06, экспорт и алерты — US-23/T-04.
-import { query } from '../db/pool.js';
+// статусам, lag, попытки и dead-letter. Экспорт и алерты — US-23/T-04.
+import { appendAudit } from '../db/audit.js';
+import {
+  lockOutboxEventById,
+  requeueDeadOutboxEvent,
+} from '../db/outbox.js';
+import { query, withTransaction } from '../db/pool.js';
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DEAD_LETTER_ROLES = new Set(['admin', 'owner']);
+const DEFAULT_MAX_ATTEMPTS = 8;
+
+function timestamp(value) {
+  if (value === null || value === undefined) return null;
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+export class OutboxServiceError extends Error {
+  constructor(code, message, { status = 409 } = {}) {
+    super(message);
+    this.name = 'OutboxServiceError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+function requireDate(value, field) {
+  if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+    throw new TypeError(`${field} должен быть Date.`);
+  }
+  return value;
+}
 
 function normalizeBoundary(value, field) {
   if (value === null || value === undefined) return null;
@@ -55,4 +85,143 @@ export async function getOutboxStats(pool, { from = null, to = null } = {}) {
     from: fromIso,
     to: toIso,
   };
+}
+
+const QUEUE_STATS_SQL = `
+  SELECT
+    count(*) FILTER (WHERE status = 'pending')::int AS pending,
+    count(*) FILTER (WHERE status = 'failed')::int AS failed,
+    count(*) FILTER (WHERE status = 'sent')::int AS sent,
+    count(*) FILTER (WHERE status = 'dead')::int AS dead,
+    count(*) FILTER (
+      WHERE status IN ('pending', 'failed')
+        AND next_attempt_at <= $1::timestamptz
+    )::int AS due,
+    count(*) FILTER (
+      WHERE status IN ('pending', 'failed')
+        AND attempts >= $2
+    )::int AS exhausted,
+    min(created_at) FILTER (
+      WHERE status IN ('pending', 'failed')
+    ) AS oldest_pending_at,
+    min(next_attempt_at) FILTER (
+      WHERE status IN ('pending', 'failed')
+    ) AS next_due_at,
+    coalesce(max(attempts) FILTER (
+      WHERE status IN ('pending', 'failed')
+    ), 0)::int AS max_attempts
+  FROM outbox_events
+`;
+
+// Состояние очереди для health/метрик (US-23/T-04): сколько событий каждого
+// статуса, сколько готово к попытке, возраст старейшего неотправленного и
+// максимум попыток. Данных клиента здесь нет.
+export async function getOutboxQueueStats(
+  pool,
+  { now = new Date(), maxAttempts = DEFAULT_MAX_ATTEMPTS } = {},
+) {
+  if (!pool || typeof pool.query !== 'function') {
+    throw new TypeError('getOutboxQueueStats: нужен пул или клиент PostgreSQL.');
+  }
+  requireDate(now, 'getOutboxQueueStats: now');
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
+    throw new TypeError('getOutboxQueueStats: maxAttempts должен быть целым числом >= 1.');
+  }
+
+  const { rows } = await query(pool, QUEUE_STATS_SQL, [
+    now.toISOString(),
+    maxAttempts,
+  ]);
+  const row = rows[0];
+  const oldest = row.oldest_pending_at ? new Date(row.oldest_pending_at) : null;
+  return {
+    total: row.pending + row.failed + row.sent + row.dead,
+    pending: row.pending,
+    failed: row.failed,
+    sent: row.sent,
+    dead: row.dead,
+    due: row.due,
+    exhausted: row.exhausted,
+    oldestPendingAt: timestamp(row.oldest_pending_at),
+    oldestPendingAgeSec:
+      oldest === null ? 0 : Math.max(0, Math.floor((now.getTime() - oldest.getTime()) / 1000)),
+    nextDueAt: timestamp(row.next_due_at),
+    maxAttempts: row.max_attempts,
+  };
+}
+
+// Ручной повтор dead-letter. Роль проверяется здесь, пока HTTP-слой US-13 не
+// ввёл административную сессию (US-10). Повтор пишет аудит в той же
+// транзакции, что и возврат события в очередь.
+export async function retryDeadOutboxEvent(
+  pool,
+  id,
+  { actor, role, now = new Date() } = {},
+) {
+  if (!pool || typeof pool.connect !== 'function') {
+    throw new TypeError('retryDeadOutboxEvent: нужен пул PostgreSQL.');
+  }
+  if (typeof id !== 'string' || !UUID_RE.test(id)) {
+    throw new OutboxServiceError('outbox_not_found', 'Событие не найдено.', { status: 404 });
+  }
+  if (typeof actor !== 'string' || actor.trim() === '') {
+    throw new TypeError('retryDeadOutboxEvent: actor должен быть непустой строкой.');
+  }
+  if (!DEAD_LETTER_ROLES.has(role)) {
+    throw new OutboxServiceError(
+      'role_forbidden',
+      'Повтор dead-letter доступен только администратору или владельцу.',
+      { status: 403 },
+    );
+  }
+  requireDate(now, 'retryDeadOutboxEvent: now');
+
+  return withTransaction(pool, async (client) => {
+    const existing = await lockOutboxEventById(client, id);
+    if (!existing) {
+      throw new OutboxServiceError('outbox_not_found', 'Событие не найдено.', { status: 404 });
+    }
+    if (existing.status !== 'dead') {
+      throw new OutboxServiceError(
+        'outbox_not_dead',
+        'Повторить можно только событие из dead-letter.',
+        { status: 409 },
+      );
+    }
+
+    const updated = await requeueDeadOutboxEvent(client, id, { now });
+    if (!updated) {
+      throw new OutboxServiceError(
+        'outbox_not_dead',
+        'Событие уже изменено. Обновите очередь и повторите действие.',
+        { status: 409 },
+      );
+    }
+
+    await appendAudit(client, {
+      actor,
+      source: 'admin_ui',
+      channel: 'admin_ui',
+      action: 'outbox.dead_retry',
+      entityType: 'outbox_event',
+      entityId: id,
+      before: {
+        id: existing.id,
+        type: existing.type,
+        status: existing.status,
+        attempts: existing.attempts,
+        lastError: existing.lastError,
+      },
+      after: {
+        id: updated.id,
+        type: updated.type,
+        status: updated.status,
+        attempts: updated.attempts,
+        nextAttemptAt: updated.nextAttemptAt,
+      },
+      context: { result: 'requeued' },
+    });
+
+    return { event: updated, requeued: true };
+  });
 }
