@@ -3,7 +3,7 @@
 // отсутствие секретов в URL и логах.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMaxClient, MaxNotConfiguredError, MaxDeliveryError, MAX_API_BASE } from '../max.js';
+import { createMaxClient, MaxNotConfiguredError, MaxDeliveryError, MAX_API_BASE } from '../src/client.js';
 
 const config = (overrides = {}) => ({
   maxConfigured: true,
@@ -52,7 +52,21 @@ test('200 → успех; 200 success:false → MaxDeliveryError', async () => {
     fetchImpl: async () => new Response('{"success":false,"code":"chat_not_found"}', { status: 200 }),
     sleep: noSleep,
   });
-  await assert.rejects(bad.send('текст'), (err) => err instanceof MaxDeliveryError && err.code === 'chat_not_found');
+  await assert.rejects(
+    bad.send('текст'),
+    (err) => err instanceof MaxDeliveryError && err.code === 'chat_not_found' && err.retryable === false,
+  );
+});
+
+test('200 с не-JSON телом — ошибка доставки, а не успех', async () => {
+  const client = createMaxClient(config(), {
+    fetchImpl: async () => new Response('<html>waf</html>', { status: 200 }),
+    sleep: noSleep,
+  });
+  await assert.rejects(
+    client.send('текст'),
+    (err) => err instanceof MaxDeliveryError && err.code === 'delivery',
+  );
 });
 
 test('коды: 401 → NotConfigured; 400 payload; 403/404 access; 429/5xx delivery; тело прочитано всегда', async () => {

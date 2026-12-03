@@ -69,7 +69,7 @@ outbox, аудируется, а данные можно восстановит�
 | ☑ | `US-05/T-01` | Append-only аудит, маскирование, whitelist | — |
 | ☑ | `US-05/T-02` | Outbox, producer, события `request.*` | `booking.*`, `digest.*`, `reminder.*` — в R2+ |
 | ☑ | `US-05/T-03` | Worker, `SKIP LOCKED`, ретраи, dead-letter, рестарт | — |
-| ☐ | `US-05/T-04` | Адаптер MAX, лимит 2 msg/s, очистка payload | — |
+| ☑ | `US-05/T-04` | Адаптер MAX, лимит 2 msg/s, очистка payload | — |
 | ☐ | `US-05/T-06` | Тесты сбоев доставки, метрики, retention outbox | Часть сценариев броней — в R2 |
 
 ### Прод-обвязка

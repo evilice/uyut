@@ -1,5 +1,7 @@
 // Конфигурация worker'а из env. Секреты не логируются: DATABASE_URL и
 // MAX_* живут только в окружении.
+import { loadMaxConfig } from '../../packages/max/src/config.js';
+
 function readInt(env, name, fallback, min, max) {
   const value = Number(env[name] ?? fallback);
   const ok =
@@ -13,7 +15,7 @@ function readInt(env, name, fallback, min, max) {
   return value;
 }
 
-export function loadWorkerConfig(env = process.env) {
+export function loadWorkerConfig(env = process.env, { includeMax = true } = {}) {
   const databaseUrl = String(env.DATABASE_URL || '').trim();
   if (!databaseUrl) {
     throw new Error(
@@ -29,6 +31,7 @@ export function loadWorkerConfig(env = process.env) {
 
   return {
     databaseUrl,
+    ...(includeMax ? loadMaxConfig(env) : {}),
     outbox: {
       pollIntervalMs,
       batchSize: readInt(env, 'OUTBOX_BATCH_SIZE', 20, 1, 1000),

@@ -1,8 +1,9 @@
-// Клиент MAX Bot API: очередь 2 msg/s, дедлайн ожидания, без retry.
-// Токен — только в заголовке Authorization; в логи — лишь status/code,
-// без текста события, токена, chat id и контактов.
+// Клиент MAX Bot API (общий для API и worker): очередь 2 msg/s, дедлайн
+// ожидания, без retry. Токен — только в заголовке Authorization; в логи —
+// лишь status/code, без текста события, токена, chat id и контактов.
+import { MAX_TEXT_LENGTH } from './constants.js';
+
 export const MAX_API_BASE = 'https://platform-api2.max.ru';
-const MAX_TEXT_LENGTH = 4000;
 
 export class MaxNotConfiguredError extends Error {
   constructor() {
@@ -80,10 +81,19 @@ export function createMaxClient(
     const apiCode = parsed && parsed.code !== undefined ? String(parsed.code).replace(/[^\w.-]/g, '') : '';
 
     if (response.status === 200) {
+      // 200 с не-JSON телом — прокси/WAF или сломанный ответ, а не доставка.
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        logger.warn('max.send status=200 code=invalid_response');
+        throw new MaxDeliveryError('delivery');
+      }
       // MAX может вернуть 200 с success:false — это не успех.
-      if (parsed && parsed.success === false) {
+      if (parsed.success === false) {
         logger.warn(`max.send status=200 code=${apiCode || 'success_false'}`);
-        throw new MaxDeliveryError(apiCode || 'delivery');
+        // 200 с success:false — логический отказ MAX, а не сбой сети.
+        // Помечаем permanent, иначе неизвестный код ретраился бы до dead.
+        const error = new MaxDeliveryError(apiCode || 'payload');
+        error.retryable = false;
+        throw error;
       }
       return;
     }

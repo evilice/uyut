@@ -35,6 +35,7 @@
 | `packages/core/src/db/` | Пул `pg`, транзакции, репозитории, advisory-lock миграций |
 | `packages/core/src/domain/` | Чистые правила: время, интервалы, доступность, статусы, DTO |
 | `packages/core/src/services/` | Сценарии: заявки, брони, настройки, аудит, outbox, аналитика |
+| `packages/max/` | MAX Bot API: конфиг, клиент, рендер сообщений и outbox-доставка |
 | `apps/api/` | HTTP, статика сайта, `/admin/`, webhook MAX, health |
 | `apps/worker/` | Outbox, карточки, дайджест, напоминания, retention, ASR/LLM-задачи |
 | `apps/admin/` | SPA мини-приложения MAX без фреймворка, ES-модули |
@@ -45,7 +46,7 @@
 - `apps/api` и `apps/worker` не содержат бизнес-правил; они вызывают
   `packages/core`.
 - `packages/core` не знает про HTTP, MAX и файловую систему, кроме адаптеров,
-  переданных снаружи.
+  переданных снаружи. MAX-клиент и доставка живут в `packages/max`.
 - Новые зависимости добавляются только с обоснованием. Базовый набор —
   `pg`; для БД-тестов используется PostgreSQL из `docker compose`.
 - Отдельного ORM нет: SQL и явные репозитории.

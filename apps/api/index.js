@@ -2,7 +2,7 @@
 // SIGUSR2 — drain; SIGTERM/SIGINT — graceful shutdown.
 import http from 'node:http';
 import { loadConfig } from './config.js';
-import { createMaxClient } from './max.js';
+import { createMaxClient } from '../../packages/max/src/client.js';
 import { createHandler } from './app.js';
 
 let config;

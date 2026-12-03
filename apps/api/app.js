@@ -4,8 +4,8 @@
 // токен, chat id и ответ MAX. В лог — только класс/код, без PII.
 import sirv from 'sirv';
 import { validatePayload, ValidationError } from './validate.js';
-import { renderMaxMessage } from './render.js';
-import { MaxNotConfiguredError, MaxDeliveryError } from './max.js';
+import { renderMaxMessage } from '../../packages/max/src/message.js';
+import { MaxNotConfiguredError, MaxDeliveryError } from '../../packages/max/src/client.js';
 
 const MSG = {
   ok: 'Заявка передана оператору.',

@@ -3,7 +3,7 @@
 // Токен и chat id не печатаются; chat_id/marker извлекаются regex по сырому
 // тексту — int64 нельзя пропускать через JSON.parse.
 import { loadConfig } from './config.js';
-import { createMaxClient, MAX_API_BASE } from './max.js';
+import { createMaxClient, MAX_API_BASE } from '../../packages/max/src/client.js';
 
 const COMMANDS = new Set(['check', 'chat-id', 'send-test']);
 const args = process.argv.slice(2);

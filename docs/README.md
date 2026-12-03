@@ -9,8 +9,8 @@
 - **Backend:** `apps/api/` на Node.js 20+: статика, `POST /api/feedback`,
   отправка события в MAX через Bot API.
 - **Деплой:** `docker-compose.yml` — nginx как единая точка входа, `app` с
-  Node внутри, `db` — PostgreSQL 16. Порт `app` наружу не публикуется, БД
-  доступна только на loopback.
+  Node внутри, `worker` для outbox → MAX, `db` — PostgreSQL 16. Порты
+  `app`/`worker` наружу не публикуются, БД доступна только на loopback.
 - **Legacy:** старый PHP-приёмник удалён; форма работает только через Node/MAX.
 
 Подробности по серверу, контракту формы и MAX — в
@@ -54,11 +54,12 @@ User Stories и правила декомпозиции. Декомпозици�
   заявки сайта в БД не попадают, а очередь MAX остаётся в памяти процесса.
 - Платформа PostgreSQL готова: сервис `db`, пул, миграции, тестовая БД и
   integration-тесты (`npm run db:migrate`, `npm run test:db`).
-- Worker outbox готов на уровне движка (`packages/core/src/services/outbox-worker.js`,
-  процесс `apps/worker`): аренда через `SKIP LOCKED`, повторы с backoff,
-  dead-letter, ручной повтор и метрики очереди. Доставку в MAX подключает
-  US-05/T-04; до этого процесс завершается с понятной ошибкой, а события
-  остаются в БД.
+- Worker outbox готов (`packages/core/src/services/outbox-worker.js`, процесс
+  `apps/worker`): аренда через `SKIP LOCKED`, повторы с backoff, dead-letter,
+  ручной повтор и метрики очереди. Доставка в MAX подключена (US-05/T-04):
+  worker читает заявку по `requestId`, рендерит текущий формат и отправляет
+  через общий клиент. Для запуска нужны `DATABASE_URL`, `MAX_BOT_TOKEN` и
+  `MAX_CHAT_ID`.
 
 ## Структура репозитория
 
@@ -72,7 +73,7 @@ User Stories и правила декомпозиции. Декомпозици�
 | `apps/web/assets/img/` | Собранные AVIF/WebP-варианты, JPEG для `og:image` |
 | `apps/api/` | Node-сервер и тесты (`apps/api/test/`) |
 | `apps/admin/`, `apps/worker/` | Мини-приложение (позже) и процесс worker'а outbox |
-| `packages/` | Общий домен и доступ к PostgreSQL (`packages/core`), миграции |
+| `packages/` | Домен и PostgreSQL (`packages/core`), клиент и доставка MAX (`packages/max`), миграции |
 | `deploy/` | nginx-конфиг, выдача и продление TLS (Let's Encrypt) |
 | `tools/` | Генераторы изображений, каталога, фавиконов и регресс-тесты |
 | `docs/` | Документация; закрыта от веба |

@@ -11,7 +11,7 @@ import { Readable } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import { createHandler, createRateLimiter } from '../app.js';
 import { loadConfig } from '../config.js';
-import { MaxDeliveryError, MaxNotConfiguredError } from '../max.js';
+import { MaxDeliveryError, MaxNotConfiguredError } from '../../../packages/max/src/client.js';
 
 const BOOKING = {
   formType: 'booking',

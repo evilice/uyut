@@ -13,11 +13,10 @@ try {
   process.exit(1);
 }
 
-let deliver;
-try {
-  deliver = createDelivery({ config, logger: console });
-} catch (error) {
-  console.error(`Worker не запущен: ${error.message}`);
+// Без MAX worker не должен забирать события: иначе они станут dead с
+// постоянным кодом max_config вместо ожидания корректной конфигурации.
+if (!config.maxConfigured) {
+  console.error('Worker не запущен: задайте MAX_BOT_TOKEN и MAX_CHAT_ID в .env.');
   process.exit(1);
 }
 
@@ -25,6 +24,15 @@ const pool = createPool({
   connectionString: config.databaseUrl,
   onError: (error) => console.error(`db.pool code=${error.code || error.name}`),
 });
+
+let deliver;
+try {
+  deliver = createDelivery({ config, pool, logger: console });
+} catch (error) {
+  console.error(`Worker не запущен: ${error.message}`);
+  await closePool(pool);
+  process.exit(1);
+}
 
 const worker = createOutboxWorker({
   pool,
@@ -54,6 +62,7 @@ async function shutdown(signal) {
     // Аренда не снимается принудительно: если процесс не успел, событие
     // вернётся после OUTBOX_LEASE_MS.
     await worker.stop();
+    if (typeof deliver.close === 'function') deliver.close();
     await closePool(pool);
   } catch (error) {
     console.error(`worker shutdown code=${error?.name || 'unknown'}`);

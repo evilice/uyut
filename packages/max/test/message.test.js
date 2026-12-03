@@ -4,7 +4,7 @@
 // день недели и год в дате, длина ≤4000, отсутствие чужих полей.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMaxMessage } from '../render.js';
+import { renderMaxMessage } from '../src/message.js';
 
 // 12:00Z = 16:00 в Europe/Saratov; текущий год для дат — 2026.
 const NOW = new Date('2026-11-29T12:00:00Z');

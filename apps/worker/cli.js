@@ -28,7 +28,8 @@ async function main(argv) {
     throw new Error('Команда: stats | retry <event-id> --actor <id> --role admin|owner.');
   }
 
-  const config = loadWorkerConfig();
+  // stats/retry работают по БД и не требуют валидных MAX-переменных.
+  const config = loadWorkerConfig(process.env, { includeMax: false });
   const pool = createPool({
     connectionString: config.databaseUrl,
     onError: (error) => console.error(`db.pool code=${error.code || error.name}`),

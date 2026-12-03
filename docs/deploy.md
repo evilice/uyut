@@ -1,16 +1,17 @@
 # Деплой и эксплуатация
 
 Сайт разворачивается как `docker compose`: nginx принимает все запросы и
-проксирует их в `app` (Node), который отдаёт статику и API. Порт `app` наружу
-не публикуется. MAX-события уходят исходящими соединениями из `app`.
+проксирует их в `app` (Node), который отдаёт статику и API. Рядом работает
+`worker` — outbox → MAX. Порты `app` и `worker` наружу не публикуются; в MAX
+оба ходят исходящими соединениями.
 
 ## Файлы
 
 | Файл | Назначение |
 |---|---|
-| `Dockerfile` | Образ `node:22-alpine`: `apps/api/*.js`, публичные файлы, `packages/core` с миграциями |
+| `Dockerfile` | Образ `node:22-alpine`: `apps/api`, `apps/worker`, публичные файлы, `packages/core` с миграциями, `packages/max` с клиентом MAX |
 | `.dockerignore` | Не пускает в образ секреты, CA, тесты, docs, tools |
-| `docker-compose.yml` | Сервисы `nginx`, `app`, `db`, `certbot`, healthcheck, монтирование CA и TLS |
+| `docker-compose.yml` | Сервисы `nginx`, `app`, `worker`, `db`, `certbot`, healthcheck, монтирование CA и TLS |
 | `deploy/postgres/init/01-test-db.sh` | Создаёт отдельную тестовую БД при первом старте `db` |
 | `deploy/nginx.conf` | `:80` → ACME/redirect, `:443` TLS, reverse proxy, JSON-ошибки API, перезапись `X-Forwarded-For` |
 | `deploy/init-letsencrypt.sh` | Первичная выдача сертификата Let's Encrypt и запуск HTTPS |
@@ -52,6 +53,7 @@ docker compose config -q
 docker compose up -d --wait db               # PostgreSQL + создание тестовой БД
 ./deploy/init-letsencrypt.sh          # сборка, сертификат, HTTPS
 docker compose run --rm --no-deps app node packages/core/src/db/cli.js migrate
+docker compose up -d --wait worker    # outbox → MAX после появления схемы
 curl https://uyutengels.ru/api/health
 ```
 
@@ -63,7 +65,7 @@ nginx. Повторный запуск безопасен — существую
 
 Проверить:
 
-- `docker compose ps` — `app` healthy, наружу только nginx `:80` и `:443`;
+- `docker compose ps` — `app` healthy, `worker` запущен, наружу только nginx `:80` и `:443`;
 - `curl -I http://<host>/` → `301` на `https://uyutengels.ru/`;
 - `curl -I https://uyutengels.ru/` → `200` и `apps/web/index.html`;
 - `/api/health` → `200`, `maxConfigured: true`;
@@ -96,11 +98,18 @@ HTTPS. Если проверять через compose, валидная заяв
   тестовую БД `POSTGRES_TEST_DB` (`uyut_test`).
 - `app` получает `DATABASE_URL` от compose с хостом `db:5432`; строка в `.env`
   с `127.0.0.1` нужна скриптам на хосте. До US-02 приложение работает без БД,
-  поэтому `depends_on` на `db` не задан.
+  поэтому `depends_on` на `db` у `app` не задан.
+- `worker` использует тот же образ `uyut-app:${IMAGE_TAG:-latest}`, но
+  запускается командой `node apps/worker/index.js`. Он стартует после healthy
+  `db`, получает `DATABASE_URL`, CA и MAX-переменные из `.env`; портов наружу
+  не публикует. Без `MAX_BOT_TOKEN`/`MAX_CHAT_ID` worker завершается на старте,
+  не забирая события в `dead`.
 - Сервис `certbot` с профилем `tools` в обычном `up` не стартует; запускается
   явно (`docker compose run --rm certbot ...`).
-- `stop_grace_period: 30s` — Node успевает завершить активные запросы.
-- Образ тегируется `uyut-app:${IMAGE_TAG:-latest}`; rollback — по тегу.
+- `stop_grace_period: 30s` — `app` завершает активные запросы, `worker` —
+  текущую пачку outbox.
+- Образ тегируется `uyut-app:${IMAGE_TAG:-latest}` и общий для `app`/`worker`;
+  rollback — по тегу.
 
 ## PostgreSQL
 
@@ -228,7 +237,7 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
 1. Владелец регистрирует бота, получает `MAX_BOT_TOKEN`.
 2. Создаёт приватный канал.
 3. Запускает `npm run max:chat-id` (или
-   `docker compose exec app node server/max-cli.js chat-id`), пока бот ещё не
+   `docker compose exec app node apps/api/max-cli.js chat-id`), пока бот ещё не
    добавлен в канал.
 4. Добавляет бота администратором с правом публикации. Команда печатает
    `chat_id` события `bot_added` с `is_channel: true`.
@@ -236,8 +245,8 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
 6. Проверяет:
 
    ```bash
-   docker compose exec app node server/max-cli.js check
-   docker compose exec app node server/max-cli.js send-test
+   docker compose exec app node apps/api/max-cli.js check
+   docker compose exec app node apps/api/max-cli.js send-test
    ```
 
    В контейнере env уже задан compose'ом, отдельный `.env` внутри не нужен.
@@ -269,17 +278,18 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
 
    | Что изменилось | Что делать |
    |---|---|
-   | `apps/api/*.js`, `package.json`, `package-lock.json`, `Dockerfile` | пересобрать `app` |
-   | `packages/core/**` | пересобрать `app` и применить миграции |
+   | `apps/api/**`, `apps/worker/**`, `package.json`, `package-lock.json`, `Dockerfile` | пересобрать `app` и `worker` |
+   | `packages/core/**` | пересобрать образ, пересоздать `app`/`worker`, применить миграции |
+   | `packages/max/**` | пересобрать образ и пересоздать `app`/`worker` |
    | `apps/web/index.html`, `apps/web/assets/**`, `apps/web/privacy.html`, `apps/web/consent.html`, `apps/web/user-agreement.html` | пересобрать `app` |
    | `deploy/postgres/**` | пересоздать `db` (init-скрипт — только на пустом томе) |
-   | `deploy/nginx.conf`, `docker-compose.yml` | пересоздать `nginx` (и `app`/`db`, если менялись env/образ) |
-   | только `.env` | пересоздать `app` (и `db`, если менялись `POSTGRES_*`) |
-   | `certs/russian_trusted.pem` | пересоздать `app` |
+   | `deploy/nginx.conf`, `docker-compose.yml` | пересоздать `nginx` (и `app`/`worker`/`db`, если менялись env/образ) |
+   | только `.env` | пересоздать `app` и `worker` (и `db`, если менялись `POSTGRES_*`) |
+   | `certs/russian_trusted.pem` | пересоздать `app` и `worker` |
    | `docs/`, `tools/`, `deploy/*.sh` | деплой не нужен |
 
-   Статика и `apps/api/*.js` **вшиты в образ `app`** (`Dockerfile` копирует их
-   в `/app/public` и `/app/server`). Поэтому правки `apps/web/index.html` или
+   Статика и `apps/api` **вшиты в образ `app`** (`Dockerfile` копирует их
+   в `/app/public` и `/app/apps/api`). Поэтому правки `apps/web/index.html` или
    `apps/web/assets/**` без пересборки `app` на сайте не появятся.
 
 3. Пересобрать `app`, если менялись код, статика или зависимости:
@@ -288,7 +298,7 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
    cd /<project-dir>
    TAG=$(git rev-parse --short HEAD)
    IMAGE_TAG=$TAG docker compose build app
-   IMAGE_TAG=$TAG docker compose up -d --no-deps app
+   IMAGE_TAG=$TAG docker compose up -d --no-deps app worker
    ```
 
    Сборка идёт **до** остановки старого контейнера: если build упал, прод
@@ -305,7 +315,7 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
    ```bash
    docker compose up -d --force-recreate --no-deps nginx
    # если менялись .env, certs/ или docker-compose.yml:
-   docker compose up -d --force-recreate app nginx
+   docker compose up -d --force-recreate app worker nginx
    ```
 
    `--no-deps` для nginx-only правок: не перезапускать `app` без причины.
@@ -321,6 +331,7 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
    curl -I https://uyutengels.ru/
    curl -s https://uyutengels.ru/api/health
    docker compose logs --tail=50 app
+   docker compose logs --tail=50 worker
    docker compose logs --tail=50 nginx
    ```
 
@@ -331,7 +342,7 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
 
    ```bash
    docker image ls uyut-app
-   IMAGE_TAG=<предыдущий sha> docker compose up -d --no-deps app
+   IMAGE_TAG=<предыдущий sha> docker compose up -d --no-deps app worker
    ```
 
    Если сломался nginx-конфиг:
@@ -389,25 +400,26 @@ staging-страницы. Только после этого — production.
 ## Мониторинг и логи
 
 ```bash
-docker compose logs -f app
+docker compose logs -f app worker
 docker compose ps
 ```
 
 - `/api/health` → `maxConfigured`, `queueDepth`, `activeRequests`, `draining`.
 - Алерты: 5xx и повторяющиеся `401/403` в логах.
-- `docker compose ps` — healthy и отсутствие частых restarts.
+- `docker compose ps` — `app` healthy, `worker` без частых restarts.
 - После каждого деплоя — ручное тестовое событие в канал.
 - PII в логах нет: сервер пишет только класс/код события.
 
 ## Ограничения
 
-- Платформа PostgreSQL и миграции готовы, но заявки пока не сохраняются в БД
-  (US-02). Очередь MAX — в памяти процесса; при рестарте/падении ожидающие
-  события теряются.
-- Автоматического retry нет: при сетевой ошибке или `503` пользователь может
-  повторить, возможен дубль события.
-- Хранение заявок изменит контракт (ПДн) и потребует согласованных
-  формулировок `apps/web/privacy.html`/`apps/web/consent.html` (US-02, US-24).
+- Платформа PostgreSQL и outbox готовы, но публичная форма пока идёт старым
+  путём напрямую в MAX: заявки сайта начнут сохраняться в БД после US-02/T-05.
+  Очередь worker'а durable, очередь прямого API-пути — в памяти процесса.
+- Прямой API-путь не ретраит: при сетевой ошибке или `503` пользователь может
+  повторить сам. Worker повторяет события из outbox; остаточный риск дубля
+  после рестарта описан в `TD-020`.
+- Хранение заявок требует согласованных формулировок
+  `apps/web/privacy.html`/`apps/web/consent.html` (US-02, US-24).
 
 ## Проверено локально (2026-11-29)
 

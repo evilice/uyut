@@ -5,6 +5,7 @@
 // клиент открытой транзакции, но умеют работать и с пулом (для повторного
 // чтения ключа после гонки).
 import { DatabaseError, normalizeDatabaseError } from './errors.js';
+import { mapRequest } from './mappers.js';
 
 async function run(executor, text, params = []) {
   try {
@@ -30,6 +31,17 @@ export async function loadResourceCatalog(executor) {
     'SELECT id, name, active FROM resources ORDER BY name, id',
   );
   return rows;
+}
+
+// Чтение заявки по UUID для worker'а доставки: outbox payload содержит только
+// requestId, контакты и текст в очередь не дублируются.
+export async function loadRequestById(executor, id) {
+  const { rows } = await run(
+    executor,
+    'SELECT * FROM requests WHERE id = $1',
+    [id],
+  );
+  return rows[0] ? mapRequest(rows[0]) : null;
 }
 
 // Истёкший ключ возвращается вместе с request_hash: сервис решает, вернуть

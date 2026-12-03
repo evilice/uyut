@@ -1,6 +1,6 @@
 # Инфраструктура сайта «УЮТ»: nginx — единая точка входа (:80 → :443),
-# app — Node: статика + POST /api/feedback → MAX. Порт app наружу не публикуется:
-# снаружи доступен только nginx, app ходит в MAX через исходящие соединения.
+# app — Node: статика + API; worker — outbox → MAX. Порты app/worker наружу
+# не публикуются: снаружи доступен только nginx, в MAX оба ходят исходящими.
 #
 # TLS: Let's Encrypt, сертификаты в ./deploy/letsencrypt, ACME-челлендж —
 # в ./deploy/certbot-www. Первичная выдача — deploy/init-letsencrypt.sh,
@@ -12,9 +12,9 @@
 # Первый запуск: ./deploy/init-letsencrypt.sh (сборка, сертификат, HTTPS).
 # Дальше:        docker compose up -d --build
 # Релиз:    IMAGE_TAG=<sha> docker compose build app
-#           IMAGE_TAG=<sha> docker compose up -d --no-deps app
-# Откат:    IMAGE_TAG=<предыдущий sha> docker compose up -d --no-deps app
-# Проверки: docker compose exec app node server/max-cli.js check
+#           IMAGE_TAG=<sha> docker compose up -d --no-deps app worker
+# Откат:    IMAGE_TAG=<предыдущий sha> docker compose up -d --no-deps app worker
+# Проверки: docker compose exec app node apps/api/max-cli.js check
 #
 # db — PostgreSQL для заявок и домена. Порт публикуется только на loopback:
 # снаружи база недоступна, локальные npm-скрипты (db:migrate, test:db) ходят
@@ -91,7 +91,26 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
-    # Graceful shutdown (SIGTERM в server/index.js): активные запросы завершаются.
+    # Graceful shutdown (SIGTERM в apps/api/index.js): активные запросы завершаются.
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  # Outbox worker: доставляет события из PostgreSQL в MAX. Образ тот же,
+  # что у app, но команда другая; портов наружу нет. Без MAX_BOT_TOKEN/
+  # MAX_CHAT_ID worker завершается на старте и перезапускается compose'ом.
+  worker:
+    build: .
+    image: uyut-app:${IMAGE_TAG:-latest}
+    env_file: .env
+    environment:
+      NODE_EXTRA_CA_CERTS: /certs/russian_trusted.pem
+      DATABASE_URL: postgres://${POSTGRES_USER:-uyut}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD не задан в .env}@db:5432/${POSTGRES_DB:-uyut}
+    volumes:
+      - ./certs/russian_trusted.pem:/certs/russian_trusted.pem:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["node", "apps/worker/index.js"]
     stop_grace_period: 30s
     restart: unless-stopped
 

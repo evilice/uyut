@@ -1,5 +1,5 @@
 # В образ не нужны: секреты, CA, история git, документация, инструменты
-# и тесты (Dockerfile копирует только apps/web и apps/api/*.js).
+# и тесты (Dockerfile копирует apps/web, apps/api, apps/worker и packages).
 .git
 node_modules
 .env
@@ -10,6 +10,8 @@ tools
 deploy
 apps/api/test
 packages/core/test
+packages/max/test
+packages/*/README.md
 content
 opencode.jsonc
 .htaccess

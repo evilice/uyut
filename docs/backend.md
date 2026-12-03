@@ -12,10 +12,12 @@ Node.js 20+ обслуживает статику и API в одном проц�
 | `apps/api/app.js` | Маршруты, статика, заголовки, Origin, тело, rate limit |
 | `apps/api/config.js` | Чтение и валидация env на старте |
 | `apps/api/validate.js` | HTTP-адаптер контракта заявки: старый формат `422` |
-| `apps/api/render.js` | Текст события для канала MAX |
-| `apps/api/max.js` | Клиент MAX Bot API, очередь и ошибки |
 | `apps/api/max-cli.js` | `max:check`, `max:chat-id`, `max:send-test` |
-| `apps/api/time.js` | `Europe/Saratov` и форматирование дат |
+| `packages/max/src/client.js` | Клиент MAX Bot API, очередь 2 msg/s и ошибки |
+| `packages/max/src/config.js` | MAX-часть env, общая для API и worker |
+| `packages/max/src/message.js` | Текст заявки, смены статуса и алерта для MAX |
+| `packages/max/src/delivery.js` | Outbox-событие → чтение заявки → MAX |
+| `packages/core/src/domain/time.js` | `Europe/Saratov`, `zonedDateTimeToUtc`, даты |
 | `apps/api/test/*.test.js` | `node:test`, без реального MAX и без `.env` |
 
 ESM, без сборки фронтенда. Зависимости — `sirv` (статика) и `pg`
@@ -23,8 +25,9 @@ ESM, без сборки фронтенда. Зависимости — `sirv` (
 
 ## PostgreSQL и миграции
 
-Платформа БД — в `packages/core`; `apps/api` и `apps/worker` будут
-использовать её, но не содержат SQL и бизнес-правил.
+Платформа БД — в `packages/core`; `apps/api` и `apps/worker` используют её,
+но не содержат SQL и бизнес-правил. MAX-клиент, рендер и доставка — в
+`packages/max`; `packages/core` про MAX не знает.
 
 | Файл | Ответственность |
 |---|---|
@@ -328,7 +331,9 @@ rollback вместе с изменением, запрет update/delete, ма�
 (`enqueueOutbox`, `packages/core/src/db/outbox.js`) пишет событие в той же
 транзакции, что и изменение домена, и не отправляет сообщения сам. Worker
 (`packages/core/src/services/outbox-worker.js`, процесс `apps/worker`) забирает
-события и передаёт их адаптеру `deliver(event)`; адаптер MAX — US-05/T-04.
+события и передаёт их адаптеру `deliver(event)`
+(`packages/max/src/delivery.js`). Адаптер читает заявку по
+`requestId`, рендерит текст общим модулем и отправляет через общий клиент MAX.
 
 Поля:
 
@@ -403,10 +408,18 @@ Worker — отдельный процесс `apps/worker` с циклом и gr
   (401/нет токена) сводится к permanent `max_config`. Адаптер может явно
   передать `retryable`. Неизвестная ошибка считается временной, пока не
   исчерпаны попытки: событие не теряется, но и не зацикливается.
-- **Идемпотентность.** Гарантия — at-least-once. `event.dedupeKey` передаётся
-  адаптеру; если процесс упал между доставкой и записью `sent`, событие будет
-  повторено, и адаптер T-04 обязан не создать второе сообщение по тому же
-  ключу.
+- **Доставка.** Адаптер `createMaxDelivery` обрабатывает `request.created`
+  (текущий формат уведомления формы), `request.status_changed` (короткое
+  сообщение с номером и статусом до карточек US-07) и `alert.raised`.
+  Заявка читается из БД по `requestId`: контактов и текста в payload outbox
+  нет. Неизвестный тип, отсутствующая заявка и некорректный payload —
+  постоянные ошибки (`unsupported_type`, `request_missing`,
+  `invalid_payload`), а не бесконечный retry.
+- **Идемпотентность.** Гарантия — at-least-once. Адаптер держит in-memory
+  карту `dedupeKey` → результат: повтор в том же процессе не отправляет
+  второе сообщение, ошибка удаляет ключ для честного retry. После рестарта
+  карта пуста; durable-дедупликация через `message_id` появится с карточками
+  US-07 (см. TD-020).
 - **Метрики.** `getOutboxQueueStats` — количество по статусам, `due`,
   `exhausted`, возраст старейшего неотправленного, ближайшая попытка и
   максимум `attempts`. `getOutboxWorkerErrors` — кумулятивные ошибки worker'а
@@ -416,11 +429,11 @@ Worker — отдельный процесс `apps/worker` с циклом и gr
   только `admin`/`owner`, переводит `dead` в `failed` с `attempts = 0` и пишет
   аудит `outbox.dead_retry` в той же транзакции. HTTP/UI — US-13.
 - **CLI.** `npm run worker:stats`; `npm run worker:retry -- <id> --actor <id>
-  --role admin|owner`. Для запуска процесса нужен `DATABASE_URL`; до T-04
-  `apps/worker/index.js` завершается с понятной ошибкой, потому что адаптер
-  MAX ещё не подключён.
-- **Конфигурация.** `DATABASE_URL`; `OUTBOX_POLL_MS` (1000),
-  `OUTBOX_BATCH_SIZE` (20), `OUTBOX_LEASE_MS` (60000),
+  --role admin|owner`. Для запуска процесса нужны `DATABASE_URL`,
+  `MAX_BOT_TOKEN` и `MAX_CHAT_ID`; без настроенного MAX worker завершается на
+  старте, чтобы не переводить события в `dead` с кодом `max_config`.
+- **Конфигурация.** `DATABASE_URL`; MAX-переменные из раздела «Клиент MAX»;
+  `OUTBOX_POLL_MS` (1000), `OUTBOX_BATCH_SIZE` (20), `OUTBOX_LEASE_MS` (60000),
   `OUTBOX_MAX_ATTEMPTS` (8), `OUTBOX_RETRY_BASE_MS` (1000),
   `OUTBOX_RETRY_MAX_MS` (300000), `OUTBOX_HEARTBEAT_MS` (30000).
 - **Логи.** Только тип события и технический код (`outbox.retry`,
@@ -430,6 +443,10 @@ Worker — отдельный процесс `apps/worker` с циклом и gr
 Проверки: `packages/core/test/unit/outbox-worker.test.js` (коды, retry,
 классификация), `packages/core/test/outbox-worker.test.js` (схема, аренда,
 SKIP LOCKED, повторы, dead, max attempts, ручной повтор, метрики, shutdown).
+Доставка: `packages/max/test/delivery.test.js` (рендер из БД,
+dedupe, постоянные ошибки, отсутствие ПДн в логах) и
+`packages/max/test/integration/outbox-delivery.test.js` (фейковый MAX,
+200/429/timeout/401, очистка payload).
 
 Проверки: `packages/core/test/unit/outbox-events.test.js` (каталог, формы
 payload, отсутствие ПДн, `dedupeKey`, `occurredAt`),
@@ -607,6 +624,10 @@ const { request, changed, event } = await transitionRequest(id, to, {
 
 ## Клиент MAX
 
+Клиент и MAX-часть конфигурации общие для API и worker
+(`packages/max/src/client.js`, `packages/max/src/config.js`), чтобы не
+появилось два лимитера с разными настройками.
+
 - База: `https://platform-api2.max.ru` (старый `platform-api.max.ru` не
   используется). База зафиксирована в коде и в env не выносится.
 - Авторизация: заголовок `Authorization: <MAX_BOT_TOKEN>`; токен не в query.
@@ -616,18 +637,21 @@ const { request, changed, event } = await transitionRequest(id, to, {
 - Очередь сериализует отправки: не чаще одного сообщения в 600 мс (запас к
   лимиту 2 msg/s). `MAX_QUEUE_LIMIT` — максимум ожидающих; `MAX_QUEUE_WAIT_MS`
   — дедлайн ожидания; `MAX_REQUEST_TIMEOUT_MS` — таймаут одного запроса.
-- Автоматического retry нет: повтор может создать дубль. Пользователь
-  получает `503` и может повторить сам.
+- Клиент сам не ретраит: повтор без дедупликации может создать дубль. В API
+  пользователь получает `503` и может повторить сам; в worker повтор делает
+  outbox по расписанию.
 - Тело ответа читается всегда, чтобы не течь сокетами. `200` с
-  `success: false` считается ошибкой доставки.
-- Очередь в памяти: при рестарте/падении ожидающие события теряются.
+  `success: false` или не-JSON телом считается ошибкой доставки.
+- Очередь клиента в памяти; у worker её заменяет outbox в PostgreSQL, поэтому
+  рестарт процесса не теряет события.
 
 Коды MAX:
 
 | Ответ MAX | Результат |
 |---|---|
-| `200`, `success !== false` | успех |
-| `200`, `success: false` | `MaxDeliveryError` → `503` |
+| `200`, JSON `success !== false` | успех |
+| `200`, `success: false` | `MaxDeliveryError` → `503`, permanent для outbox |
+| `200`, не-JSON тело | `MaxDeliveryError('delivery')` → `503` |
 | `401` | `MaxNotConfiguredError` → `503` (токен) |
 | `400` | `MaxDeliveryError('payload')` → `503` |
 | `403`, `404` | `MaxDeliveryError('access')` → `503` |
