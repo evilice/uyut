@@ -404,7 +404,8 @@ docker compose logs -f app worker
 docker compose ps
 ```
 
-- `/api/health` → `maxConfigured`, `queueDepth`, `activeRequests`, `draining`.
+- `/api/health` → `maxConfigured`, `queueDepth` (в API всегда 0, очередь — в
+  outbox worker), `activeRequests`, `draining`.
 - Алерты: 5xx и повторяющиеся `401/403` в логах.
 - `docker compose ps` — `app` healthy, `worker` без частых restarts.
 - После каждого деплоя — ручное тестовое событие в канал.
@@ -412,11 +413,12 @@ docker compose ps
 
 ## Ограничения
 
-- Платформа PostgreSQL и outbox готовы, но публичная форма пока идёт старым
-  путём напрямую в MAX: заявки сайта начнут сохраняться в БД после US-02/T-05.
-  Очередь worker'а durable, очередь прямого API-пути — в памяти процесса.
-- Прямой API-путь не ретраит: при сетевой ошибке или `503` пользователь может
-  повторить сам. Worker повторяет события из outbox; остаточный риск дубля
+- Платформа PostgreSQL и outbox готовы, публичная форма сохраняет заявку в БД
+  (US-02/T-05), а в MAX её доставляет worker из outbox. Если `DATABASE_URL` не
+  задан, статика и health работают, а приём заявок отвечает `503`.
+- HTTP-слой не ретраит запись в БД: при ошибке пользователь получает `503` и
+  может повторить сам; повторная отправка с тем же `Idempotency-Key` не создаёт
+  вторую заявку. Worker повторяет события из outbox; остаточный риск дубля
   после рестарта описан в `TD-020`.
 - Хранение заявок требует согласованных формулировок
   `apps/web/privacy.html`/`apps/web/consent.html` (US-02, US-24).

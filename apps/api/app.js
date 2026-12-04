@@ -2,10 +2,12 @@
 // Rate limit по IP включён по умолчанию. Ответы API — всегда JSON
 // с фиксированными текстами (docs/backend.md); клиенту не отдаются err.message,
 // токен, chat id и ответ MAX. В лог — только класс/код, без PII.
+import { randomUUID } from 'node:crypto';
 import sirv from 'sirv';
+import { DatabaseError } from '../../packages/core/src/db/errors.js';
+import { RequestContractError } from '../../packages/core/src/domain/request-contract.js';
+import { RequestServiceError } from '../../packages/core/src/services/requests.js';
 import { validatePayload, ValidationError } from './validate.js';
-import { renderMaxMessage } from '../../packages/max/src/message.js';
-import { MaxNotConfiguredError, MaxDeliveryError } from '../../packages/max/src/client.js';
 
 const MSG = {
   ok: 'Заявка передана оператору.',
@@ -17,6 +19,7 @@ const MSG = {
   media: 'Формат запроса не поддерживается.',
   notConfigured: 'Отправка заявок пока не настроена. Пожалуйста, позвоните в мастерскую.',
   delivery: 'Не удалось отправить заявку. Позвоните в мастерскую или повторите попытку позже.',
+  conflict: 'Заявка уже была отправлена. Чтобы изменить данные, позвоните в мастерскую.',
   internal: 'Внутренняя ошибка. Позвоните в мастерскую.',
   rate: 'Слишком много заявок. Попробуйте позже или позвоните в мастерскую.',
 };
@@ -29,6 +32,14 @@ class RequestError extends Error {
     super(message);
     this.name = 'RequestError';
     this.status = status;
+  }
+}
+
+// Нет DATABASE_URL: приём заявок выключен, но статика и health работают.
+class RequestNotConfiguredError extends Error {
+  constructor() {
+    super('Приём заявок не настроен.');
+    this.name = 'RequestNotConfiguredError';
   }
 }
 
@@ -89,6 +100,17 @@ function clientIp(req, trustProxy) {
     }
   }
   return req.socket?.remoteAddress || 'unknown';
+}
+
+// Ключ идемпотентности приходит заголовком из формы. Без JS (обычный
+// urlencoded POST) заголовка нет: тогда ключ генерирует сервер, чтобы приём
+// заявки не зависел от клиентского скрипта. Повторная отправка без JS может
+// создать вторую заявку — это остаётся прежним поведением формы.
+function idempotencyKey(req) {
+  const value = req.headers['idempotency-key'];
+  if (typeof value !== 'string') return randomUUID();
+  const key = value.trim();
+  return key === '' ? randomUUID() : key;
 }
 
 const DENY_PREFIXES = ['/apps', '/content', '/docs', '/tools', '/server', '/node_modules', '/deploy', '/.git'];
@@ -165,7 +187,7 @@ async function readBody(req) {
   return data;
 }
 
-export function createHandler({ config, maxClient, logger = console, now = Date.now, rateLimiter } = {}) {
+export function createHandler({ config, maxClient, createRequest, logger = console, now = Date.now, rateLimiter } = {}) {
   const state = { activeRequests: 0, draining: false };
   const limiter =
     rateLimiter ??
@@ -185,8 +207,8 @@ export function createHandler({ config, maxClient, logger = console, now = Date.
     },
   });
 
-  if (!config.maxConfigured) {
-    logger.warn('MAX не настроен (MAX_BOT_TOKEN/MAX_CHAT_ID): POST /api/feedback отвечает 503.');
+  if (typeof createRequest !== 'function') {
+    logger.warn('DATABASE_URL не задан: POST /api/feedback отвечает 503.');
   }
 
   function checkOrigin(req) {
@@ -218,12 +240,13 @@ export function createHandler({ config, maxClient, logger = console, now = Date.
         return sendJson(res, 429, { success: false, message: MSG.rate }, { 'Retry-After': String(limit.retryAfter) });
       }
       const data = await readBody(req);
-      const payload = validatePayload(data, { now: new Date(now()) });
-      if (payload.honeypot) return sendJson(res, 200, { success: true, message: MSG.ok });
-      const { text, truncated } = renderMaxMessage(payload, { now: new Date(now()) });
-      if (truncated) logger.warn('max.message_truncated');
-      if (!maxClient || typeof maxClient.send !== 'function') throw new MaxNotConfiguredError();
-      await maxClient.send(text);
+      const at = new Date(now());
+      const input = validatePayload(data, { now: at });
+      if (input.honeypot) return sendJson(res, 200, { success: true, message: MSG.ok });
+      if (typeof createRequest !== 'function') throw new RequestNotConfiguredError();
+      // Заявка, история, аудит и событие outbox пишутся одной транзакцией.
+      // В MAX отсюда ничего не отправляется: это делает worker.
+      await createRequest(input, { idempotencyKey: idempotencyKey(req), now: at });
       return sendJson(res, 200, { success: true, message: MSG.ok });
     } catch (err) {
       if (err instanceof RequestError) {
@@ -232,11 +255,29 @@ export function createHandler({ config, maxClient, logger = console, now = Date.
       if (err instanceof ValidationError) {
         return sendJson(res, 422, { success: false, message: err.message, field: err.field });
       }
-      if (err instanceof MaxNotConfiguredError) {
+      if (err instanceof RequestContractError) {
+        // Ошибка разрешения ссылок в createRequest (например, неактивная
+        // услуга после сида): старый контракт 422 + field.
+        logger.warn(`feedback contract=${err.code}`);
+        const body = { success: false, message: err.message };
+        if (err.field) body.field = err.field;
+        return sendJson(res, 422, body);
+      }
+      if (err instanceof RequestNotConfiguredError) {
         return sendJson(res, 503, { success: false, message: MSG.notConfigured });
       }
-      if (err instanceof MaxDeliveryError) {
-        logger.warn(`feedback code=${err.code}`);
+      if (err instanceof RequestServiceError) {
+        logger.warn(`feedback request=${err.code}`);
+        if (err.status === 409) {
+          return sendJson(res, 409, { success: false, message: MSG.conflict });
+        }
+        const body = { success: false, message: MSG.bad };
+        if (err.field) body.field = err.field;
+        return sendJson(res, err.status, body);
+      }
+      if (err instanceof DatabaseError) {
+        // Заявка не сохранена; повтор безопасен. SQL и значения не раскрываются.
+        logger.error(`feedback db=${err.code}`);
         return sendJson(res, 503, { success: false, message: MSG.delivery });
       }
       throw err;

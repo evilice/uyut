@@ -52,12 +52,17 @@ export function loadConfig(env = process.env) {
   const rateLimitMax = readInt(env, 'RATE_LIMIT_MAX', 20, 1, 100);
   const rateLimitWindowMs = readInt(env, 'RATE_LIMIT_WINDOW_MS', 600000, 60000, 3600000);
 
+  // Без DATABASE_URL сервер отдаёт статику и health, а приём заявок
+  // отвечает 503: пул не создаётся и процесс не падает на старте.
+  const databaseUrl = String(env.DATABASE_URL || '').trim();
+
   return {
     port,
     host,
     publicDir,
     nodeEnv,
     siteOrigin,
+    databaseUrl,
     ...loadMaxConfig(env),
     trustProxy,
     rateLimitMax,

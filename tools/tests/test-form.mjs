@@ -1,4 +1,5 @@
-// Проверки формы заявки: payload, режимы, ветки ответа, ошибки и фокус.
+// Проверки формы заявки: payload, Idempotency-Key, режимы, ветки ответа,
+// ошибки и фокус.
 // Контракт POST /api/feedback: {success, message, field?}; ключа stored нет.
 // Ответы API подменяются через window.fetch в странице — живой сервер не нужен.
 // Даты в фикстурах считаются от текущего дня, иначе тест устареет.
@@ -102,7 +103,7 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
       window.__sentRequest=null;
       window.fetch=async(url,opts)=>{
         window.__sentPayload=JSON.parse(opts.body);
-        window.__sentRequest={url:String(url),method:opts.method,contentType:opts.headers['Content-Type']};
+        window.__sentRequest={url:String(url),method:opts.method,contentType:opts.headers['Content-Type'],idempotencyKey:opts.headers['Idempotency-Key']};
         return {ok:true,status:200,json:async()=>({success:true})};
       };
       document.getElementById('modalForm').requestSubmit();
@@ -110,6 +111,37 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
       return window.__sentPayload;
     };
     return {booking:await send('booking'),event:await send('event'),certificate:await send('certificate'),email:await send('booking','E-mail'),request:window.__sentRequest,action:document.getElementById('modalForm').getAttribute('action')};
+  })()`);
+
+  const idempotency = await evaluate(`(async()=>{
+    const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Saratov',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(Date.now()+7*864e5));
+    const g=t=>parts.find(p=>p.type===t).value;
+    const ymd=\`\${g('year')}-\${g('month')}-\${g('day')}\`;
+    const fill=()=>{
+      openForm('booking','Гончарный круг');
+      const e=document.getElementById('modalForm').elements;
+      e.contact.value='Телефон'; e.contact.dispatchEvent(new Event('change',{bubbles:true}));
+      e.name.value='Анна'; e.phone.value='+7 908 540-38-88'; e.people.value='2';
+      e.personalDataConsent.checked=true;
+      const di=document.getElementById('bookingDateInput'), bt=document.getElementById('bookingTime');
+      di.value=ymd; di.dispatchEvent(new Event('input',{bubbles:true}));
+      bt.value='12:00'; bt.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    const f=document.getElementById('modalForm');
+    const keys=[]; let attempt=0;
+    window.fetch=async(url,opts)=>{
+      keys.push(opts.headers['Idempotency-Key']);
+      attempt+=1;
+      if(attempt===1)return {ok:false,status:503,json:async()=>({success:false,message:'Не удалось отправить заявку. Повторите.'})};
+      return {ok:true,status:200,json:async()=>({success:true})};
+    };
+    fill(); f.requestSubmit();
+    await window.__waitFor(()=>!f.hasAttribute('aria-busy') && !document.getElementById('formError').hidden);
+    f.requestSubmit();
+    await window.__waitFor(()=>f.classList.contains('hidden'));
+    fill(); f.requestSubmit();
+    await window.__waitFor(()=>f.classList.contains('hidden') && document.getElementById('formError').hidden);
+    return {keys};
   })()`);
 
   const fields = await evaluate(`(()=>{
@@ -526,7 +558,7 @@ const out = await withBrowser(async ({ evaluate, sleep, errors }) => {
   const stored = await scenario(evaluate, sleep,
     `async () => ({ok:true, status:200, json: async () => ({success:true, stored:true})})`,
     'лишний stored');
-  return { payloads, fields, contacts, phones, fieldError, fieldsets, reset, abortBranch, digits, draft, blur, hiddenField, htmlMessage, dateTime, race, timeout, ok, bad, offline, stored, newErrors: errors.slice(before) };
+  return { payloads, idempotency, fields, contacts, phones, fieldError, fieldsets, reset, abortBranch, digits, draft, blur, hiddenField, htmlMessage, dateTime, race, timeout, ok, bad, offline, stored, newErrors: errors.slice(before) };
 });
 
 const bookingKeys = ['formType','_honey','name','phone','contact','workshop','people','date','comment','personalDataConsent'].sort();
@@ -593,6 +625,12 @@ check('нет исключений в консоли', out.newErrors.length === 
 check('отправка: action=/api/feedback, POST, application/json',
   out.payloads.action === '/api/feedback' && new URL(out.payloads.request.url).pathname === '/api/feedback' &&
   out.payloads.request.method === 'POST' && out.payloads.request.contentType === 'application/json', out.payloads.request);
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+check('отправка: Idempotency-Key передан заголовком', uuid.test(out.payloads.request.idempotencyKey), out.payloads.request);
+check('отправка: повтор после 503 использует тот же ключ, после успеха — новый',
+  out.idempotency.keys.length === 3 && uuid.test(out.idempotency.keys[0]) &&
+  out.idempotency.keys[0] === out.idempotency.keys[1] &&
+  out.idempotency.keys[2] !== out.idempotency.keys[1], out.idempotency.keys);
 check('отправка: fieldset booking — event/cert выключены', same(out.fieldsets.booking, { booking: false, event: true, certificate: true }), out.fieldsets.booking);
 check('отправка: fieldset event — booking/cert выключены', same(out.fieldsets.event, { booking: true, event: false, certificate: true }), out.fieldsets.event);
 check('отправка: fieldset certificate — booking/event выключены', same(out.fieldsets.certificate, { booking: true, event: true, certificate: false }), out.fieldsets.certificate);

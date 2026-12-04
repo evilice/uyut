@@ -1,8 +1,15 @@
 // Проверки валидации: границы, даты (Europe/Saratov строками), чужие поля,
 // honeypot, взаимоисключение phone/email. Тексты — каталог ошибок API.
+// Результат — нормализованное значение контракта, которое сохраняет createRequest.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ValidationError, validatePayload, normalizePhone, isEmail, readField } from '../validate.js';
+import {
+  ValidationError,
+  isEmail,
+  normalizePhone,
+  readField,
+  validatePayload,
+} from '../validate.js';
 
 // 2026-11-29T12:00Z = 2026-11-29 16:00 в Europe/Saratov (UTC+4).
 const NOW = new Date('2026-11-29T12:00:00Z');
@@ -31,12 +38,28 @@ function expect422(data, field, message) {
 test('валидный booking нормализуется, лишних ключей нет', () => {
   const result = validate(booking());
   assert.deepEqual(Object.keys(result).sort(), [
-    'comment', 'contact', 'date', 'email', 'formType', 'name',
-    'people', 'personalDataConsent', 'phone', 'workshop',
+    'address', 'clientName', 'comment', 'consentVersion', 'contactType',
+    'contactValue', 'desiredStartAt', 'fields', 'formType', 'payload',
+    'people', 'priceSnapshot', 'resourceRef', 'serviceId', 'serviceRef',
+    'serviceSlug', 'source',
   ]);
-  assert.equal(result.phone, '+7 (908) 540-38-88');
-  assert.equal(result.email, '');
-  assert.equal(result.personalDataConsent, 'Да');
+  assert.equal(result.source, 'site');
+  assert.equal(result.formType, 'booking');
+  assert.equal(result.clientName, 'Анна');
+  assert.equal(result.contactType, 'phone');
+  assert.equal(result.contactValue, '+7 (908) 540-38-88');
+  assert.equal(result.consentVersion, '2026-11-29');
+  assert.equal(result.people, 2);
+  assert.equal(result.fields.workshop, 'Гончарный круг');
+  assert.equal(result.fields.date, '2026-12-05T12:00');
+  assert.equal(result.desiredStartAt, '2026-12-05T08:00:00.000Z');
+  assert.equal(result.comment, 'Хотим впервые');
+  assert.deepEqual(Object.keys(result.fields).sort(), ['date', 'workshop']);
+  assert.deepEqual(Object.keys(result.payload).sort(), [
+    'comment', 'contact', 'date', 'formType', 'name', 'people',
+    'personalDataConsent', 'phone', 'workshop',
+  ]);
+  assert.equal(result.payload._honey, undefined);
 });
 
 test('honeypot: непустая строка → {honeypot:true} до всех проверок', () => {
@@ -61,12 +84,12 @@ test('formType и согласие', () => {
 test('name: обязательное, 80 символов, без молчаливого обрезания', () => {
   expect422({ ...booking(), name: '  ' }, 'name', 'Укажите имя.');
   expect422({ ...booking(), name: 'я'.repeat(81) }, 'name', 'Поле «Имя» слишком длинное.');
-  assert.equal(validate({ ...booking(), name: 'я'.repeat(80) }).name.length, 80);
+  assert.equal(validate({ ...booking(), name: 'я'.repeat(80) }).clientName.length, 80);
 });
 
 test('contact: пусто → Телефон, неизвестное → 422', () => {
-  assert.equal(validate({ ...booking(), contact: '' }).contact, 'Телефон');
-  assert.equal(validate({ ...booking(), contact: undefined }).contact, 'Телефон');
+  assert.equal(validate({ ...booking(), contact: '' }).contactType, 'phone');
+  assert.equal(validate({ ...booking(), contact: undefined }).contactType, 'phone');
   expect422({ ...booking(), contact: 'WhatsApp' }, 'contact', 'Выберите способ связи.');
   for (const contact of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
     expect422({ ...booking(), contact }, 'contact', 'Выберите способ связи.');
@@ -81,15 +104,15 @@ test('phone: обязательность, 10–15 цифр, длина 25', () 
   expect422({ ...booking(), phone: 9085403888 }, 'phone', 'Укажите корректный номер телефона.');
   expect422({ ...booking(), phone: -9085403888 }, 'phone', 'Укажите корректный номер телефона.');
   expect422({ ...booking(), phone: '+7 (908) 540-38-88 доб. 12345' }, 'phone', 'Поле «Телефон» слишком длинное.');
-  assert.equal(validate({ ...booking(), phone: '9085403888' }).phone, '9085403888');
-  assert.equal(validate({ ...booking(), phone: '4915112345678' }).phone, '4915112345678');
+  assert.equal(validate({ ...booking(), phone: '9085403888' }).contactValue, '9085403888');
+  assert.equal(validate({ ...booking(), phone: '4915112345678' }).contactValue, '4915112345678');
 });
 
 test('phone: нормализация 8/7 → +7 (XXX) XXX-XX-XX', () => {
   assert.equal(normalizePhone('89085403888'), '+7 (908) 540-38-88');
   assert.equal(normalizePhone('79085403888'), '+7 (908) 540-38-88');
   assert.equal(normalizePhone('+7 (908) 540-38-88'), '+7 (908) 540-38-88');
-  assert.equal(validate({ ...booking(), phone: '8 (908) 540-38-88' }).phone, '+7 (908) 540-38-88');
+  assert.equal(validate({ ...booking(), phone: '8 (908) 540-38-88' }).contactValue, '+7 (908) 540-38-88');
 });
 
 test('email: обязателен при E-mail, валидный, ≤254', () => {
@@ -99,21 +122,25 @@ test('email: обязателен при E-mail, валидный, ≤254', () =
   const local = 'a'.repeat(64);
   const domain254 = `${'b'.repeat(61)}.${'c'.repeat(61)}.${'d'.repeat(61)}.eee`; // 64+1+189=254
   assert.equal(`${local}@${domain254}`.length, 254);
-  assert.equal(validate({ ...base, email: `${local}@${domain254}` }).email, `${local}@${domain254}`);
+  assert.equal(validate({ ...base, email: `${local}@${domain254}` }).contactValue, `${local}@${domain254}`);
   expect422({ ...base, email: `${local}@${domain254}x` }, 'email', 'Поле «E-mail» слишком длинное.');
-  assert.equal(validate({ ...base, email: 'anna@example.org' }).email, 'anna@example.org');
+  assert.equal(validate({ ...base, email: 'anna@example.org' }).contactValue, 'anna@example.org');
 });
 
 test('каналы взаимоисключающие: неактивное поле не читается', () => {
   const byEmail = validate({ ...booking(), contact: 'E-mail', email: 'anna@example.org', phone: 'мусор' });
-  assert.equal(byEmail.phone, '');
-  assert.equal(byEmail.email, 'anna@example.org');
+  assert.equal(byEmail.contactType, 'email');
+  assert.equal(byEmail.contactValue, 'anna@example.org');
+  assert.equal(byEmail.payload.email, 'anna@example.org');
+  assert.equal(byEmail.payload.phone, undefined);
   const byEmailNumeric = validate({ ...booking(), contact: 'E-mail', email: 'anna@example.org', phone: 9085403888 });
-  assert.equal(byEmailNumeric.phone, '');
-  assert.equal(byEmailNumeric.email, 'anna@example.org');
+  assert.equal(byEmailNumeric.payload.phone, undefined);
+  assert.equal(byEmailNumeric.contactValue, 'anna@example.org');
   const byPhone = validate({ ...booking(), email: 'мусор' });
-  assert.equal(byPhone.email, '');
-  assert.equal(byPhone.phone, '+7 (908) 540-38-88');
+  assert.equal(byPhone.contactType, 'phone');
+  assert.equal(byPhone.contactValue, '+7 (908) 540-38-88');
+  assert.equal(byPhone.payload.email, undefined);
+  assert.equal(byPhone.payload.phone, '+7 (908) 540-38-88');
 });
 
 test('isEmail', () => {
@@ -130,9 +157,9 @@ test('people: только booking, целое 1–50, пусто → 1', () => 
   expect422({ ...booking(), people: '51' }, 'people', 'Укажите количество участников от 1 до 50.');
   expect422({ ...booking(), people: 'abc' }, 'people', 'Укажите количество участников от 1 до 50.');
   expect422({ ...booking(), people: '2.5' }, 'people', 'Укажите количество участников от 1 до 50.');
-  assert.equal(validate({ ...booking(), people: '1' }).people, '1');
-  assert.equal(validate({ ...booking(), people: '50' }).people, '50');
-  assert.equal(validate({ ...booking(), people: '' }).people, '1');
+  assert.equal(validate({ ...booking(), people: '1' }).people, 1);
+  assert.equal(validate({ ...booking(), people: '50' }).people, 50);
+  assert.equal(validate({ ...booking(), people: '' }).people, 1);
 });
 
 test('date: формат, календарь, слоты 11–18/00–30, не в прошлом', () => {
@@ -148,10 +175,12 @@ test('date: формат, календарь, слоты 11–18/00–30, не �
   expect422({ ...booking(), date: '2026-12-05T18:31' }, 'date', bad);
   expect422({ ...booking(), date: '2026-12-05T19:00' }, 'date', bad);
   expect422({ ...booking(), date: '2026-11-29T15:30' }, 'date', past);
-  assert.equal(validate({ ...booking(), date: '2026-11-29T16:00' }).date, '2026-11-29T16:00');
-  assert.equal(validate({ ...booking(), date: '2026-12-05T11:00' }).date, '2026-12-05T11:00');
-  assert.equal(validate({ ...booking(), date: '2026-12-05T18:30' }).date, '2026-12-05T18:30');
-  assert.equal(validate({ ...booking(), date: '' }).date, '');
+  assert.equal(validate({ ...booking(), date: '2026-11-29T16:00' }).fields.date, '2026-11-29T16:00');
+  assert.equal(validate({ ...booking(), date: '2026-12-05T11:00' }).fields.date, '2026-12-05T11:00');
+  assert.equal(validate({ ...booking(), date: '2026-12-05T18:30' }).fields.date, '2026-12-05T18:30');
+  const empty = validate({ ...booking(), date: '' });
+  assert.equal(empty.fields.date, '');
+  assert.equal(empty.desiredStartAt, null);
 });
 
 test('event: format обязателен, пять значений', () => {
@@ -160,7 +189,7 @@ test('event: format обязателен, пять значений', () => {
     personalDataConsent: 'Да', format: 'Корпоратив',
   };
   for (const format of ['Детский день рождения', 'День рождения для взрослых', 'Девичник / встреча', 'Корпоратив', 'Выездной мастер-класс']) {
-    assert.equal(validate({ ...event, format }).format, format);
+    assert.equal(validate({ ...event, format }).fields.format, format);
   }
   expect422({ ...event, format: '' }, 'format', 'Выберите формат мероприятия.');
   expect422({ ...event, format: 'Свадьба' }, 'format', 'Выберите формат мероприятия.');
@@ -173,11 +202,12 @@ test('event: guests 2–100, eventDate не раньше сегодня, place �
   };
   expect422({ ...event, guests: '1' }, 'guests', 'Укажите количество гостей от 2 до 100.');
   expect422({ ...event, guests: '101' }, 'guests', 'Укажите количество гостей от 2 до 100.');
-  assert.equal(validate({ ...event, guests: '2' }).guests, '2');
-  assert.equal(validate({ ...event, guests: '100' }).guests, '100');
+  assert.equal(validate({ ...event, guests: '2' }).fields.guests, '2');
+  assert.equal(validate({ ...event, guests: '100' }).fields.guests, '100');
+  assert.equal(validate({ ...event, guests: '2' }).people, 2);
   expect422({ ...event, eventDate: '2026-11-28' }, 'eventDate', 'Дата не может быть в прошлом.');
   expect422({ ...event, eventDate: '2026-02-30' }, 'eventDate', 'Укажите корректную дату.');
-  assert.equal(validate({ ...event, eventDate: '2026-11-29' }).eventDate, '2026-11-29');
+  assert.equal(validate({ ...event, eventDate: '2026-11-29' }).fields.eventDate, '2026-11-29');
   expect422({ ...event, place: 'я'.repeat(201) }, 'place', 'Поле «Место проведения» слишком длинное.');
 });
 
@@ -188,10 +218,11 @@ test('certificate: sum 500–100000, шаг 100', () => {
   expect422({ ...cert, sum: '100001' }, 'sum', msg);
   expect422({ ...cert, sum: '550' }, 'sum', msg);
   expect422({ ...cert, sum: 'abc' }, 'sum', msg);
-  assert.equal(validate({ ...cert, sum: '500' }).sum, '500');
-  assert.equal(validate({ ...cert, sum: '100000' }).sum, '100000');
-  assert.equal(validate({ ...cert, sum: '600' }).sum, '600');
-  assert.equal(validate({ ...cert, sum: '' }).sum, '');
+  assert.equal(validate({ ...cert, sum: '500' }).fields.sum, '500');
+  assert.equal(validate({ ...cert, sum: '100000' }).fields.sum, '100000');
+  assert.equal(validate({ ...cert, sum: '600' }).priceSnapshot, '600');
+  assert.equal(validate({ ...cert, sum: '' }).fields.sum, '');
+  assert.equal(validate({ ...cert, sum: '' }).priceSnapshot, null);
 });
 
 test('чужие поля режима не читаются и не попадают в результат', () => {
@@ -200,16 +231,18 @@ test('чужие поля режима не читаются и не попад�
     format: 'мусор', guests: '999', eventDate: '1999-01-01', place: 'x'.repeat(300), sum: '1',
   };
   const result = validate(dirtyBooking);
+  assert.deepEqual(Object.keys(result.fields).sort(), ['date', 'workshop']);
   for (const key of ['format', 'guests', 'eventDate', 'place', 'sum']) {
-    assert.equal(key in result, false);
+    assert.equal(key in result.payload, false);
   }
   const dirtyEvent = {
     formType: 'event', name: 'Анна', phone: '89085403888', personalDataConsent: 'Да',
     format: 'Корпоратив', workshop: 'x'.repeat(300), people: '999', date: '1999-01-01T00:00', sum: '1',
   };
   const event = validate(dirtyEvent);
+  assert.deepEqual(Object.keys(event.fields).sort(), ['eventDate', 'format', 'guests', 'place']);
   for (const key of ['workshop', 'people', 'date', 'sum']) {
-    assert.equal(key in event, false);
+    assert.equal(key in event.fields, false);
   }
 });
 
@@ -226,8 +259,10 @@ test('служебные service/resource-ключи старой формы и�
     resource: 'x'.repeat(300),
   });
   assert.equal(result.formType, 'booking');
-  assert.equal(result.workshop, 'Гончарный круг');
-  assert.equal('serviceId' in result, false);
+  assert.equal(result.fields.workshop, 'Гончарный круг');
+  assert.equal(result.serviceRef, 'Гончарный круг');
+  assert.equal(result.serviceId, null);
+  assert.equal(result.payload.serviceId, undefined);
 });
 
 test('format > 60 сохраняет прежний fallback-текст старого адаптера', () => {
@@ -239,7 +274,7 @@ test('format > 60 сохраняет прежний fallback-текст стар
 });
 
 test('workshop: пусто допустимо, ≤120', () => {
-  assert.equal(validate({ ...booking(), workshop: '' }).workshop, '');
+  assert.equal(validate({ ...booking(), workshop: '' }).fields.workshop, '');
   expect422({ ...booking(), workshop: 'я'.repeat(121) }, 'workshop', 'Поле «Мастер-класс» слишком длинное.');
 });
 
@@ -250,7 +285,7 @@ test('comment: multiline, переносы сохраняются, управл�
 });
 
 test('однострочные поля: переносы и табы → пробел', () => {
-  assert.equal(validate({ ...booking(), name: 'Анна\nИвановна\t' }).name, 'Анна Ивановна');
+  assert.equal(validate({ ...booking(), name: 'Анна\nИвановна\t' }).clientName, 'Анна Ивановна');
 });
 
 test('даты сравниваются строками в Saratov, не в TZ сервера', () => {
@@ -261,7 +296,7 @@ test('даты сравниваются строками в Saratov, не в TZ 
     () => at({ ...booking(), date: '2026-11-29T11:00' }),
     (err) => err.field === 'date' && err.message === 'Дата и время не могут быть в прошлом.',
   );
-  assert.equal(at({ ...booking(), date: '2026-11-30T11:00' }).date, '2026-11-30T11:00');
+  assert.equal(at({ ...booking(), date: '2026-11-30T11:00' }).fields.date, '2026-11-30T11:00');
   assert.throws(
     () => at({
       formType: 'event', name: 'Анна', phone: '89085403888', personalDataConsent: 'Да',
@@ -286,21 +321,21 @@ test('readField: типы, trim, длина в кодпоинтах', () => {
 test('границы длины: phone 25/26, comment 1500/1501, place 200/201, workshop 120/121', () => {
   const phone25 = '+7  (908) 540-38-88 -- --'; // 25 символов, 11 цифр
   assert.equal(phone25.length, 25);
-  assert.equal(validate({ ...booking(), phone: phone25 }).phone, '+7 (908) 540-38-88');
+  assert.equal(validate({ ...booking(), phone: phone25 }).contactValue, '+7 (908) 540-38-88');
   expect422({ ...booking(), phone: `${phone25}-` }, 'phone', 'Поле «Телефон» слишком длинное.');
   assert.equal(validate({ ...booking(), comment: 'я'.repeat(1500) }).comment.length, 1500);
   const event = {
     formType: 'event', name: 'Анна', phone: '89085403888', personalDataConsent: 'Да', format: 'Корпоратив',
   };
-  assert.equal(validate({ ...event, place: 'я'.repeat(200) }).place.length, 200);
-  assert.equal(validate({ ...booking(), workshop: 'я'.repeat(120) }).workshop.length, 120);
+  assert.equal(validate({ ...event, place: 'я'.repeat(200) }).fields.place.length, 200);
+  assert.equal(validate({ ...booking(), workshop: 'я'.repeat(120) }).fields.workshop.length, 120);
 });
 
 test('границы цифр телефона: 9/10/11/15/16', () => {
   expect422({ ...booking(), phone: '123456789' }, 'phone', 'Укажите корректный номер телефона.');
-  assert.equal(validate({ ...booking(), phone: '1234567890' }).phone, '1234567890');
-  assert.equal(validate({ ...booking(), phone: '89085403888' }).phone, '+7 (908) 540-38-88');
-  assert.equal(validate({ ...booking(), phone: '123456789012345' }).phone, '123456789012345');
+  assert.equal(validate({ ...booking(), phone: '1234567890' }).contactValue, '1234567890');
+  assert.equal(validate({ ...booking(), phone: '89085403888' }).contactValue, '+7 (908) 540-38-88');
+  assert.equal(validate({ ...booking(), phone: '123456789012345' }).contactValue, '123456789012345');
   expect422({ ...booking(), phone: '1234567890123456' }, 'phone', 'Укажите корректный номер телефона.');
 });
 
@@ -308,25 +343,29 @@ test('границы sum: 100/500/550/2000/100000/100001', () => {
   const cert = { formType: 'certificate', name: 'Анна', phone: '89085403888', personalDataConsent: 'Да' };
   const msg = 'Укажите сумму сертификата от 500 до 100 000 ₽ (шаг 100 ₽).';
   expect422({ ...cert, sum: '100' }, 'sum', msg);
-  assert.equal(validate({ ...cert, sum: '500' }).sum, '500');
+  assert.equal(validate({ ...cert, sum: '500' }).fields.sum, '500');
   expect422({ ...cert, sum: '550' }, 'sum', msg);
-  assert.equal(validate({ ...cert, sum: '2000' }).sum, '2000');
-  assert.equal(validate({ ...cert, sum: '100000' }).sum, '100000');
+  assert.equal(validate({ ...cert, sum: '2000' }).fields.sum, '2000');
+  assert.equal(validate({ ...cert, sum: '100000' }).fields.sum, '100000');
   expect422({ ...cert, sum: '100001' }, 'sum', msg);
 });
 
 test('contact: все четыре варианта принимаются', () => {
-  for (const contact of ['Телефон', 'Telegram', 'MAX']) {
-    assert.equal(validate({ ...booking(), contact }).contact, contact);
+  for (const [contact, type] of [
+    ['Телефон', 'phone'],
+    ['Telegram', 'telegram'],
+    ['MAX', 'max'],
+  ]) {
+    assert.equal(validate({ ...booking(), contact }).contactType, type);
   }
-  assert.equal(validate({ ...booking(), contact: 'E-mail', email: 'a@b.c' }).contact, 'E-mail');
+  assert.equal(validate({ ...booking(), contact: 'E-mail', email: 'a@b.c' }).contactType, 'email');
 });
 
 test('eventDate: завтра допустимо, вчера — нет', () => {
   const event = {
     formType: 'event', name: 'Анна', phone: '89085403888', personalDataConsent: 'Да', format: 'Корпоратив',
   };
-  assert.equal(validate({ ...event, eventDate: '2026-11-30' }).eventDate, '2026-11-30');
+  assert.equal(validate({ ...event, eventDate: '2026-11-30' }).fields.eventDate, '2026-11-30');
   expect422({ ...event, eventDate: '2026-11-28' }, 'eventDate', 'Дата не может быть в прошлом.');
 });
 

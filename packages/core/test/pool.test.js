@@ -128,6 +128,12 @@ test('normalizeDatabaseError распознаёт таймаут pg-pool без 
 
   const terminated = normalizeDatabaseError(new Error('Connection terminated unexpectedly'));
   assert.equal(terminated.code, 'DB_UNAVAILABLE');
+
+  const exhausted = normalizeDatabaseError(
+    new Error('timeout exceeded when trying to connect'),
+  );
+  assert.equal(exhausted.code, 'DB_UNAVAILABLE');
+  assert.equal(isDatabaseUnavailable(exhausted), true);
 });
 
 test('normalizeDatabaseError сохраняет код PostgreSQL и не трогает домен', () => {

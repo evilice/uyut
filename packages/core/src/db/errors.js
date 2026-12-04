@@ -20,7 +20,10 @@ const UNAVAILABLE_CODES = new Set([
 
 // pg-pool не всегда даёт code: таймаут выдачи соединения и обрыв сокета —
 // обычные Error. Без этих сообщений такой сбой уходил бы в 500 вместо 503.
-const UNAVAILABLE_MESSAGE = /Connection terminated (due to connection timeout|unexpectedly)/i;
+// «timeout exceeded when trying to connect» — исчерпан пул/истёк
+// connectionTimeoutMillis; соединение с БД в этот момент недоступно.
+const UNAVAILABLE_MESSAGE =
+  /(Connection terminated (due to connection timeout|unexpectedly)|timeout exceeded when trying to connect)/i;
 
 export class DatabaseError extends Error {
   constructor(code, message, { cause } = {}) {

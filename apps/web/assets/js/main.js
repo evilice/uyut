@@ -58,6 +58,23 @@ const bookingDateWrap = bookingDateInput?.closest('.date-input-wrap');
 const CONTACT_EMAIL = 'E-mail';
 const phoneText = document.querySelector('.contact-phone')?.textContent.trim() || '+7 (908) 540-38-88';
 let submitId = 0;
+// Idempotency-Key на попытку отправки: повтор после сбоя переиспользует ключ,
+// поэтому сервер не создаст вторую заявку. После успеха ключ сбрасывается.
+// Без JS (обычный POST формы) ключ генерирует сервер.
+let requestKey = '';
+function newRequestKey() {
+  try {
+    if (globalThis.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = [...bytes].map(x => x.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  } catch (_) {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+}
 // Та же таймзона, что и на сервере: иначе клиентский min разъедется с 422.
 function nowInSaratov() {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -302,17 +319,19 @@ form.addEventListener('submit', async e=>{
  const id=++submitId;
  const submit=document.getElementById('submitRequest'), success=document.getElementById('success');
  const payload=Object.fromEntries(new FormData(form).entries());
+ if(!requestKey)requestKey=newRequestKey();
  form.setAttribute('aria-busy','true');
  submit.disabled=true;submit.textContent='Отправляем…';
  let result={};
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),25000);
  try{
-  const response=await fetch(form.action,{method:'POST',body:JSON.stringify(payload),headers:{'Content-Type':'application/json','Accept':'application/json'},signal:controller.signal});
+  const response=await fetch(form.action,{method:'POST',body:JSON.stringify(payload),headers:{'Content-Type':'application/json','Accept':'application/json','Idempotency-Key':requestKey},signal:controller.signal});
   try{result=await response.json();}catch(_){}
   if(!result||typeof result!=='object')result={};
   if(!response.ok||result.success!==true)throw new Error('Сервис не подтвердил отправку');
   if(id!==submitId)return;
+  requestKey='';
   form.reset();
   form.elements.formType.value='';
   form.elements.workshop.value='';

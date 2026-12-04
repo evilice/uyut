@@ -1,7 +1,8 @@
 // Проверки HTTP-слоя: маршруты, статика и кэш, deny-list,
 // канонический путь, Origin, тело, конвейер заявки, rate limit, drain.
-// Тесты не импортируют apps/api/index.js.
-import { test, before, after } from 'node:test';
+// Тесты не импортируют apps/api/index.js: сохранение заявки подменяется
+// функцией, ошибки БД — реальными классами core.
+import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -11,7 +12,9 @@ import { Readable } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import { createHandler, createRateLimiter } from '../app.js';
 import { loadConfig } from '../config.js';
-import { MaxDeliveryError, MaxNotConfiguredError } from '../../../packages/max/src/client.js';
+import { DatabaseError, DatabaseUnavailableError } from '../../../packages/core/src/db/errors.js';
+import { RequestContractError } from '../../../packages/core/src/domain/request-contract.js';
+import { RequestServiceError } from '../../../packages/core/src/services/requests.js';
 
 const BOOKING = {
   formType: 'booking',
@@ -28,20 +31,33 @@ const BOOKING = {
 
 let publicDir;
 let main;
-let unconfigured;
+let noDb;
 let limited;
 let mainHandler;
-const sent = [];
-let sendImpl = async () => {};
+
+// Сохранение заявки подменяется: npm test не требует PostgreSQL.
+const calls = [];
+let requestImpl = async () => ({ created: true });
+const createRequest = (input, options) => {
+  calls.push({ input, options });
+  return requestImpl(input, options);
+};
+
+// MAX в API больше не отправляет заявки; клиент остаётся только для health.
+const maxCalls = [];
 const maxClient = {
-  send: (text) => {
-    sent.push(text);
-    return sendImpl(text);
+  send: async (text) => {
+    maxCalls.push(text);
   },
   queueDepth: () => 0,
 };
 const warnings = [];
-const logger = { warn: (m) => warnings.push(m), error: () => {}, log: () => {} };
+const errors = [];
+const logger = {
+  warn: (m) => warnings.push(m),
+  error: (m) => errors.push(m),
+  log: () => {},
+};
 
 async function startServer(handler) {
   const server = http.createServer(handler);
@@ -67,19 +83,21 @@ before(async () => {
   mainHandler = createHandler({
     config: loadConfig({ PUBLIC_DIR: publicDir, MAX_BOT_TOKEN: 't', MAX_CHAT_ID: '1' }),
     maxClient,
+    createRequest,
     logger,
     // Лимит сбрасывается между сценариями; сценарии 429 используют
     // отдельные handler'ы (limited и прямые вызовы с injected clock).
     rateLimiter: { check: () => ({ allow: true, retryAfter: 0 }) },
   });
   main = await startServer(mainHandler);
-  unconfigured = await startServer(
+  noDb = await startServer(
     createHandler({ config: loadConfig({ PUBLIC_DIR: publicDir }), logger }),
   );
   limited = await startServer(
     createHandler({
       config: loadConfig({ PUBLIC_DIR: publicDir, MAX_BOT_TOKEN: 't', MAX_CHAT_ID: '1' }),
       maxClient,
+      createRequest,
       logger,
       rateLimiter: { check: () => ({ allow: false, retryAfter: 42 }) },
     }),
@@ -88,9 +106,16 @@ before(async () => {
 
 after(async () => {
   await Promise.all(
-    [main, unconfigured, limited].map(({ server }) => new Promise((resolve) => server.close(resolve))),
+    [main, noDb, limited].map(({ server }) => new Promise((resolve) => server.close(resolve))),
   );
   await fs.rm(publicDir, { recursive: true, force: true });
+});
+
+beforeEach(() => {
+  calls.length = 0;
+  maxCalls.length = 0;
+  errors.length = 0;
+  requestImpl = async () => ({ created: true });
 });
 
 const post = (base, body, headers = {}) =>
@@ -205,6 +230,7 @@ test('чужой/битый Origin → 403, свой и отсутствующи
   }
   const own = await post(main.base, JSON.stringify(BOOKING), { Origin: main.base });
   assert.equal(own.status, 200);
+  assert.equal(calls.length, 1);
 });
 
 // --- Тело запроса ---
@@ -234,33 +260,53 @@ test('битый JSON, не-объект и битый UTF-8 → 400', async () 
 
 // --- Конвейер заявки ---
 
-test('валидная заявка → 200, текст события ушёл в MAX', async () => {
-  sent.length = 0;
-  const res = await post(main.base, JSON.stringify(BOOKING));
+test('валидная заявка → 200, createRequest получает нормализованное значение; MAX не вызывается', async () => {
+  const res = await post(main.base, JSON.stringify(BOOKING), { 'Idempotency-Key': 'site-key-1' });
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { success: true, message: 'Заявка передана оператору.' });
-  assert.equal(sent.length, 1);
-  assert.ok(sent[0].startsWith('<b>🎨 Запись на мастер-класс/курс: Гончарный круг</b>'));
-  assert.ok(sent[0].includes('Имя: Анна'));
+  assert.equal(calls.length, 1);
+  const { input, options } = calls[0];
+  assert.equal(input.source, 'site');
+  assert.equal(input.formType, 'booking');
+  assert.equal(input.clientName, 'Анна');
+  assert.equal(input.contactType, 'phone');
+  assert.equal(input.contactValue, '+7 (908) 540-38-88');
+  assert.equal(input.fields.workshop, 'Гончарный круг');
+  assert.equal(input.payload.workshop, 'Гончарный круг');
+  assert.equal(options.idempotencyKey, 'site-key-1');
+  assert.equal(maxCalls.length, 0);
 });
 
-test('honeypot → 200 без отправки', async () => {
-  sent.length = 0;
+test('Idempotency-Key: без заголовка генерируется UUID, повтор с заголовком — тот же ключ', async () => {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  assert.equal((await post(main.base, JSON.stringify(BOOKING))).status, 200);
+  assert.match(calls[0].options.idempotencyKey, uuid);
+  assert.equal((await post(main.base, JSON.stringify(BOOKING))).status, 200);
+  assert.notEqual(calls[1].options.idempotencyKey, calls[0].options.idempotencyKey);
+
+  assert.equal((await post(main.base, JSON.stringify(BOOKING), { 'Idempotency-Key': 'same-key' })).status, 200);
+  assert.equal((await post(main.base, JSON.stringify(BOOKING), { 'Idempotency-Key': 'same-key' })).status, 200);
+  assert.equal(calls[2].options.idempotencyKey, 'same-key');
+  assert.equal(calls[3].options.idempotencyKey, 'same-key');
+});
+
+test('honeypot → 200 без сохранения', async () => {
   const res = await post(main.base, JSON.stringify({ ...BOOKING, _honey: 'bot' }));
   assert.equal(res.status, 200);
   assert.equal((await res.json()).success, true);
-  assert.equal(sent.length, 0);
+  assert.equal(calls.length, 0);
 });
 
 test('422: сообщение и field из каталога', async () => {
   const res = await post(main.base, JSON.stringify({ ...BOOKING, name: '' }));
   assert.equal(res.status, 422);
   assert.deepEqual(await res.json(), { success: false, message: 'Укажите имя.', field: 'name' });
+  assert.equal(calls.length, 0);
 });
 
-test('сбой доставки → 503, не ложный успех; секреты не раскрыты', async () => {
-  sendImpl = async () => {
-    throw new MaxDeliveryError('delivery');
+test('БД недоступна → 503; заявка не уходит в MAX; секреты не раскрыты', async () => {
+  requestImpl = async () => {
+    throw new DatabaseUnavailableError(new Error('connect ECONNREFUSED 127.0.0.1:5432'));
   };
   const res = await post(main.base, JSON.stringify(BOOKING));
   assert.equal(res.status, 503);
@@ -269,25 +315,75 @@ test('сбой доставки → 503, не ложный успех; секр�
     success: false,
     message: 'Не удалось отправить заявку. Позвоните в мастерскую или повторите попытку позже.',
   });
-  assert.equal(JSON.stringify(body).includes('delivery'), false);
-  sendImpl = async () => {
-    throw new MaxNotConfiguredError();
-  };
-  const notConfigured = await post(main.base, JSON.stringify(BOOKING));
-  assert.equal(notConfigured.status, 503);
-  assert.equal((await notConfigured.json()).message, 'Отправка заявок пока не настроена. Пожалуйста, позвоните в мастерскую.');
-  sendImpl = async () => {};
+  assert.equal(JSON.stringify(body).includes('ECONNREFUSED'), false);
+  assert.equal(JSON.stringify(body).includes('DB_UNAVAILABLE'), false);
+  assert.equal(maxCalls.length, 0);
+  assert.ok(errors.some((m) => m.includes('DB_UNAVAILABLE')));
 });
 
-test('без настроенного MAX → 503 и предупреждение в лог', async () => {
-  const res = await post(unconfigured.base, JSON.stringify(BOOKING));
+test('ошибка PostgreSQL (не сеть) → 503 без кода нарушения', async () => {
+  requestImpl = async () => {
+    throw new DatabaseError('PG_40001', 'Ошибка запроса к базе данных.');
+  };
+  const res = await post(main.base, JSON.stringify(BOOKING));
+  assert.equal(res.status, 503);
+  const body = await res.json();
+  assert.equal(body.success, false);
+  assert.equal(JSON.stringify(body).includes('PG_40001'), false);
+});
+
+test('конфликт идемпотентности → 409 с понятным текстом', async () => {
+  requestImpl = async () => {
+    throw new RequestServiceError('idempotency_conflict', 'Этот Idempotency-Key уже использован.', { status: 409 });
+  };
+  const res = await post(main.base, JSON.stringify(BOOKING), { 'Idempotency-Key': 'reused' });
+  assert.equal(res.status, 409);
+  assert.deepEqual(await res.json(), {
+    success: false,
+    message: 'Заявка уже была отправлена. Чтобы изменить данные, позвоните в мастерскую.',
+  });
+  assert.equal(maxCalls.length, 0);
+});
+
+test('некорректный Idempotency-Key → 400 с field', async () => {
+  requestImpl = async () => {
+    throw new RequestServiceError(
+      'idempotency_key_invalid',
+      'Idempotency-Key слишком длинный.',
+      { status: 400, field: 'Idempotency-Key' },
+    );
+  };
+  const res = await post(main.base, JSON.stringify(BOOKING), { 'Idempotency-Key': 'x'.repeat(256) });
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), {
+    success: false,
+    message: 'Некорректные данные формы.',
+    field: 'Idempotency-Key',
+  });
+});
+
+test('неактивная услуга из сервисного слоя → 422 с field', async () => {
+  requestImpl = async () => {
+    throw new RequestContractError('service_unavailable', 'serviceId', 'Услуга недоступна.');
+  };
+  const res = await post(main.base, JSON.stringify(BOOKING));
+  assert.equal(res.status, 422);
+  assert.deepEqual(await res.json(), {
+    success: false,
+    message: 'Услуга недоступна.',
+    field: 'serviceId',
+  });
+  assert.equal(maxCalls.length, 0);
+});
+
+test('без DATABASE_URL → 503 и предупреждение в лог', async () => {
+  const res = await post(noDb.base, JSON.stringify(BOOKING));
   assert.equal(res.status, 503);
   assert.equal((await res.json()).message, 'Отправка заявок пока не настроена. Пожалуйста, позвоните в мастерскую.');
-  assert.ok(warnings.some((m) => m.includes('503')));
+  assert.ok(warnings.some((m) => m.includes('DATABASE_URL')));
 });
 
 test('form-urlencoded принимается, повторные ключи — последнее значение', async () => {
-  sent.length = 0;
   const params = new URLSearchParams({ ...BOOKING, name: 'Первое', name2: '' });
   params.delete('name2');
   params.append('name', 'Анна');
@@ -297,7 +393,7 @@ test('form-urlencoded принимается, повторные ключи — 
     body: params.toString(),
   });
   assert.equal(res.status, 200);
-  assert.ok(sent[0].includes('Имя: Анна'));
+  assert.equal(calls[0].input.clientName, 'Анна');
 });
 
 test('rate limit: 429 + Retry-After', async () => {
@@ -308,6 +404,7 @@ test('rate limit: 429 + Retry-After', async () => {
     success: false,
     message: 'Слишком много заявок. Попробуйте позже или позвоните в мастерскую.',
   });
+  assert.equal(calls.length, 0);
 });
 
 test('drain: заявки 503, статика и health живут', async () => {
@@ -366,10 +463,17 @@ class MockRes extends EventEmitter {
 const directConfig = (overrides = {}) =>
   loadConfig({ PUBLIC_DIR: publicDir, MAX_BOT_TOKEN: 't', MAX_CHAT_ID: '1', ...overrides });
 const directMax = { send: async () => {}, queueDepth: () => 0 };
+const directRequest = async () => ({ created: true });
 
 test('лимит по умолчанию: 20 заявок проходят, 21-я → 429', async () => {
   const fixedNow = Date.UTC(2026, 10, 29, 12, 0, 0);
-  const handler = createHandler({ config: directConfig(), maxClient: directMax, now: () => fixedNow, logger });
+  const handler = createHandler({
+    config: directConfig(),
+    maxClient: directMax,
+    createRequest: directRequest,
+    now: () => fixedNow,
+    logger,
+  });
   for (let i = 0; i < 20; i += 1) {
     const res = new MockRes();
     await handler(mockReq({ body: JSON.stringify(BOOKING) }), res);
@@ -398,6 +502,7 @@ test('TRUST_PROXY=1: ключ по X-Forwarded-For; без него — по soc
   const proxied = createHandler({
     config: directConfig({ TRUST_PROXY: '1', RATE_LIMIT_MAX: '1' }),
     maxClient: directMax,
+    createRequest: directRequest,
     logger,
   });
   const first = new MockRes();
@@ -410,7 +515,12 @@ test('TRUST_PROXY=1: ключ по X-Forwarded-For; без него — по soc
   await proxied(mockReq({ body: JSON.stringify(BOOKING), headers: { 'x-forwarded-for': '1.1.1.1' } }), third);
   assert.equal(third.statusCode, 429);
 
-  const direct = createHandler({ config: directConfig({ RATE_LIMIT_MAX: '1' }), maxClient: directMax, logger });
+  const direct = createHandler({
+    config: directConfig({ RATE_LIMIT_MAX: '1' }),
+    maxClient: directMax,
+    createRequest: directRequest,
+    logger,
+  });
   const a = new MockRes();
   await direct(mockReq({ body: JSON.stringify(BOOKING), headers: { 'x-forwarded-for': '1.1.1.1' } }), a);
   assert.equal(a.statusCode, 200);
@@ -423,6 +533,7 @@ test('production Origin: только точное совпадение со SIT
   const handler = createHandler({
     config: directConfig({ NODE_ENV: 'production', SITE_ORIGIN: 'https://uyutengels.ru' }),
     maxClient: directMax,
+    createRequest: directRequest,
     logger,
   });
   const cases = [
@@ -443,7 +554,12 @@ test('production Origin: только точное совпадение со SIT
 });
 
 test('стриминговый лимит тела: 40 КБ без Content-Length → 413', async () => {
-  const handler = createHandler({ config: directConfig(), maxClient: directMax, logger });
+  const handler = createHandler({
+    config: directConfig(),
+    maxClient: directMax,
+    createRequest: directRequest,
+    logger,
+  });
   const res = new MockRes();
   await handler(mockReq({ body: 'x'.repeat(40000) }), res);
   assert.equal(res.statusCode, 413);
@@ -459,7 +575,7 @@ test('HEAD /api/health → 200 без тела', async () => {
 
 test('activeRequests: во время медленной заявки 1, в покое 0; health не считается', async () => {
   let release;
-  sendImpl = () => new Promise((resolve) => (release = resolve));
+  requestImpl = () => new Promise((resolve) => (release = resolve));
   const pending = post(main.base, JSON.stringify(BOOKING));
   let during;
   for (let i = 0; i < 50; i += 1) {
@@ -468,11 +584,10 @@ test('activeRequests: во время медленной заявки 1, в по
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   assert.equal(during.activeRequests, 1);
-  release();
+  release({ created: true });
   assert.equal((await pending).status, 200);
   const idle = await (await fetch(`${main.base}/api/health`)).json();
   assert.equal(idle.activeRequests, 0);
-  sendImpl = async () => {};
 });
 
 test('чужие media type → 415', async () => {
@@ -507,36 +622,40 @@ test('chunked-тело >32 КБ по реальному HTTP → 413 с точн
   assert.deepEqual(JSON.parse(result.body), { success: false, message: 'Слишком большой запрос.' });
 });
 
-test('honeypot без formType → 200, MAX не вызван', async () => {
-  sent.length = 0;
+test('honeypot без formType → 200, createRequest не вызван', async () => {
   const res = await post(main.base, JSON.stringify({ _honey: 'bot' }));
   assert.equal(res.status, 200);
   assert.equal((await res.json()).success, true);
-  assert.equal(sent.length, 0);
+  assert.equal(calls.length, 0);
 });
 
-test('валидные event и certificate → 200, ровно один вызов MAX со своими строками', async () => {
-  sent.length = 0;
+test('валидные event и certificate → 200, createRequest получает свои поля; MAX не вызывается', async () => {
   const event = {
     formType: 'event', name: 'Пётр', contact: 'Телефон', phone: '89085403888',
     format: 'Корпоратив', guests: '10', eventDate: '2027-12-05', place: 'Кафе', personalDataConsent: 'Да',
   };
   assert.equal((await post(main.base, JSON.stringify(event))).status, 200);
-  assert.equal(sent.length, 1);
-  assert.ok(sent[0].startsWith('<b>🎉 Заявка на мероприятие: Корпоратив</b>'));
-  assert.equal(sent[0].includes('Мастер-класс'), false);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].input.formType, 'event');
+  assert.equal(calls[0].input.fields.format, 'Корпоратив');
+  assert.equal(calls[0].input.fields.guests, '10');
+  assert.equal(calls[0].input.fields.place, 'Кафе');
+  assert.equal(calls[0].input.address, 'Кафе');
+
   const cert = {
     formType: 'certificate', name: 'Анна', contact: 'Телефон', phone: '89085403888',
     sum: '5000', personalDataConsent: 'Да',
   };
   assert.equal((await post(main.base, JSON.stringify(cert))).status, 200);
-  assert.equal(sent.length, 2);
-  assert.ok(sent[1].startsWith('<b>🎁 Заявка на подарочный сертификат: 5000 ₽</b>'));
-  assert.equal(sent[1].includes('Формат мероприятия'), false);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].input.formType, 'certificate');
+  assert.equal(calls[1].input.fields.sum, '5000');
+  assert.equal(calls[1].input.priceSnapshot, '5000');
+  assert.equal(maxCalls.length, 0);
 });
 
 test('неизвестная ошибка → 500 JSON без трейса и деталей', async () => {
-  sendImpl = async () => {
+  requestImpl = async () => {
     throw new Error('secret internal details');
   };
   const res = await post(main.base, JSON.stringify(BOOKING));
@@ -545,7 +664,6 @@ test('неизвестная ошибка → 500 JSON без трейса и д
   assert.deepEqual(body, { success: false, message: 'Внутренняя ошибка. Позвоните в мастерскую.' });
   assert.equal(JSON.stringify(body).includes('secret'), false);
   assert.equal('stack' in body, false);
-  sendImpl = async () => {};
 });
 
 test('нет ключа stored; field только у 422', async () => {
@@ -554,19 +672,19 @@ test('нет ключа stored; field только у 422', async () => {
   assert.equal('field' in ok, false);
   const bad = await (await post(main.base, JSON.stringify({ ...BOOKING, name: '' }))).json();
   assert.equal(bad.field, 'name');
-  sendImpl = async () => {
-    throw new MaxDeliveryError('delivery');
+  requestImpl = async () => {
+    throw new DatabaseUnavailableError(new Error('connect ECONNREFUSED'));
   };
   const fail = await (await post(main.base, JSON.stringify(BOOKING))).json();
   assert.equal('stored' in fail, false);
   assert.equal('field' in fail, false);
-  sendImpl = async () => {};
 });
 
 test('SITE_ORIGIN с trailing slash не ломает Origin', async () => {
   const handler = createHandler({
     config: directConfig({ NODE_ENV: 'production', SITE_ORIGIN: 'https://uyutengels.ru/' }),
     maxClient: directMax,
+    createRequest: directRequest,
     logger,
   });
   const res = new MockRes();

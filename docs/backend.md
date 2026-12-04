@@ -1,17 +1,18 @@
 # Сервер, API и MAX
 
 Node.js 20+ обслуживает статику и API в одном процессе. Заявка проходит путь
-`POST /api/feedback` → валидация → текст события → очередь → MAX Bot API.
-В продакшене перед Node стоит nginx (см. [`deploy.md`](deploy.md)).
+`POST /api/feedback` → валидация → PostgreSQL (заявка, аудит и outbox одной
+транзакцией) → worker → MAX Bot API. В продакшене перед Node стоит nginx
+(см. [`deploy.md`](deploy.md)).
 
 ## Файлы сервера
 
 | Файл | Ответственность |
 |---|---|
-| `apps/api/index.js` | Bootstrap: конфиг, MAX-клиент, HTTP-сервер, сигналы |
-| `apps/api/app.js` | Маршруты, статика, заголовки, Origin, тело, rate limit |
+| `apps/api/index.js` | Bootstrap: конфиг, пул PostgreSQL, HTTP-сервер, сигналы |
+| `apps/api/app.js` | Маршруты, статика, заголовки, Origin, тело, rate limit, приём заявки |
 | `apps/api/config.js` | Чтение и валидация env на старте |
-| `apps/api/validate.js` | HTTP-адаптер контракта заявки: старый формат `422` |
+| `apps/api/validate.js` | HTTP-адаптер контракта: старые `422` и нормализованное значение |
 | `apps/api/max-cli.js` | `max:check`, `max:chat-id`, `max:send-test` |
 | `packages/max/src/client.js` | Клиент MAX Bot API, очередь 2 msg/s и ошибки |
 | `packages/max/src/config.js` | MAX-часть env, общая для API и worker |
@@ -19,9 +20,11 @@ Node.js 20+ обслуживает статику и API в одном проц�
 | `packages/max/src/delivery.js` | Outbox-событие → чтение заявки → MAX |
 | `packages/core/src/domain/time.js` | `Europe/Saratov`, `zonedDateTimeToUtc`, даты |
 | `apps/api/test/*.test.js` | `node:test`, без реального MAX и без `.env` |
+| `apps/api/test/integration/*.test.js` | HTTP → PostgreSQL → outbox, только `test:db` |
 
 ESM, без сборки фронтенда. Зависимости — `sirv` (статика) и `pg`
-(PostgreSQL); MAX Bot API вызывается встроенным `fetch`.
+(PostgreSQL); MAX Bot API вызывается встроенным `fetch` только из worker и
+CLI. HTTP-слой заявок в MAX не ходит.
 
 ## PostgreSQL и миграции
 
@@ -48,8 +51,12 @@ ESM, без сборки фронтенда. Зависимости — `sirv` (
   `deploy/postgres/init/01-test-db.sh` при первом создании тома.
 - Пул ленивый: приложение стартует без доступной БД. Запрос, которому нужна
   БД, получает `DatabaseUnavailableError` с кодом `DB_UNAVAILABLE`; HTTP-слой
-  первого DB-маршрута (US-02) переводит его в `503`, процесс не падает.
-  Отдельный readiness с проверкой БД — US-23/T-03.
+  переводит его в `503`, процесс не падает. `POST /api/feedback` сохраняет
+  заявку до ответа клиенту, поэтому недоступная БД — `503`, а не потеря
+  заявки. Отдельный readiness с проверкой БД — US-23/T-03.
+- `DATABASE_URL` не обязателен для старта API: без него статика и `/api/health`
+  работают, а приём заявок отвечает `503` «Отправка заявок пока не настроена».
+  В production compose всегда передаёт `DATABASE_URL`.
 
 Миграции:
 
@@ -134,6 +141,9 @@ Deny-list возвращает `404` до `sirv`. Закрыты:
 
 Транспорт — `POST /api/feedback`, `Content-Type: application/json` (также
 принимается `application/x-www-form-urlencoded`). Тело — не больше 32 КБ.
+Клиент передаёт `Idempotency-Key` заголовком: повтор с тем же ключом и теми же
+данными возвращает успех без второй заявки. Без заголовка (no-JS) сервер
+генерирует ключ сам.
 
 Общие поля:
 
@@ -220,7 +230,8 @@ Deny-list возвращает `404` до `sirv`. Закрыты:
 
 Правила и нормализация живут в
 `packages/core/src/domain/request-contract.js`; `apps/api/validate.js` — только
-адаптер старого HTTP-контракта. Контракт возвращает
+HTTP-адаптер: сохраняет старые тексты и `422`, а на успехе возвращает
+нормализованное `value`. Контракт возвращает
 `{ ok: true, value }` или `{ ok: false, code, field, message }`, где `code` —
 явный код ошибки. Для старых полей `message` и `field` совпадают с каталогом
 ответов `422`, чтобы `/api/feedback` не менял контракт.
@@ -269,7 +280,16 @@ const { request, created } = await createRequest(value, {
   `{ "error": { "code", "message", "field?" } }` через
   `apps/api/errors.js`: ошибки БД — `503`, контракт — `422`, конфликт
   идемпотентности — `409`. Старый `/api/feedback` сохраняет
-  `{ success, message, field }` до cutover в US-02/T-05.
+  `{ success, message, field }`.
+
+`POST /api/feedback` (US-02/T-05) вызывает `createRequest` до ответа клиенту:
+заявка, история, ключ идемпотентности, аудит и outbox-событие коммитятся
+вместе. В MAX HTTP-слой ничего не отправляет — это делает worker по outbox.
+`Idempotency-Key` берётся из заголовка; если заголовка нет (no-JS отправка),
+сервер генерирует ключ. Ошибка записи в БД, включая таймаут пула, → `503`,
+повтор безопасен; `RequestContractError` из сервисного слоя (например,
+неактивная услуга) → `422` + `field`; при конфликте того же ключа с другими
+данными — `409`.
 
 ### Аудит и маскирование
 
@@ -519,23 +539,25 @@ const { request, changed, event } = await transitionRequest(id, to, {
 { "success": false, "message": "Укажите корректный номер телефона.", "field": "phone" }
 ```
 
-`field` есть только у `422` и содержит имя поля из контракта. Ключа `stored`
-нет: интерфейс не обещает сохранение заявки.
+`field` есть у `422` и у `400` при неверном `Idempotency-Key`. Публичный
+ответ не содержит ID заявки: по ключу нельзя получить имя, контакт или
+комментарий.
 
 | Код | Когда | Текст |
 |---:|---|---|
-| `200` | заявка отправлена или сработал honeypot | «Заявка передана оператору.» |
-| `400` | битый JSON/UTF-8, не объект | «Некорректные данные формы.» |
+| `200` | заявка сохранена или сработал honeypot | «Заявка передана оператору.» |
+| `400` | битый JSON/UTF-8, не объект, неверный `Idempotency-Key` | «Некорректные данные формы.» |
 | `403` | чужой/`null`/битый `Origin` | «Недопустимый источник заявки.» |
 | `404` | неизвестный `/api/*` | «Не найдено.» |
 | `405` | неверный метод API | «Используйте форму на сайте.» |
+| `409` | тот же `Idempotency-Key` с другими данными | «Заявка уже была отправлена. Чтобы изменить данные, позвоните в мастерскую.» |
 | `413` | тело больше 32 КБ | «Слишком большой запрос.» |
 | `415` | неподдерживаемый `Content-Type` | «Формат запроса не поддерживается.» |
 | `422` | ошибка поля | текст из каталога ниже + `field` |
 | `429` | превышен rate limit | «Слишком много заявок. Попробуйте позже или позвоните в мастерскую.» + `Retry-After` |
 | `500` | непредвиденное исключение | «Внутренняя ошибка. Позвоните в мастерскую.» |
-| `503` | MAX не настроен | «Отправка заявок пока не настроена. Пожалуйста, позвоните в мастерскую.» |
-| `503` | MAX не доставил | «Не удалось отправить заявку. Позвоните в мастерскую или повторите попытку позже.» |
+| `503` | `DATABASE_URL` не задан | «Отправка заявок пока не настроена. Пожалуйста, позвоните в мастерскую.» |
+| `503` | БД недоступна или запись откатилась | «Не удалось отправить заявку. Позвоните в мастерскую или повторите попытку позже.» |
 
 Тексты `422`:
 
@@ -560,6 +582,7 @@ const { request, changed, event } = await transitionRequest(id, to, {
 | `date` | прошлое | «Дата и время не могут быть в прошлом.» |
 | `eventDate` | формат/календарь | «Укажите корректную дату.» |
 | `eventDate` | прошлое | «Дата не может быть в прошлом.» |
+| `serviceId` | услуга найдена, но неактивна | «Услуга недоступна.» |
 | `workshop` | > 120 | «Поле «Мастер-класс» слишком длинное.» |
 | `place` | > 200 | «Поле «Место проведения» слишком длинное.» |
 | `comment` | > 1500 | «Поле «Комментарий» слишком длинное.» |
@@ -586,8 +609,8 @@ const { request, changed, event } = await transitionRequest(id, to, {
   и только первый элемент. nginx перезаписывает XFF `$remote_addr`, поэтому
   клиент не может подделать IP. IP не логируется.
 - **Логи.** Только класс/код события (`max.send status=... code=...`,
-  `feedback code=...`). Не логируются токен, chat id, текст события, телефон,
-  e-mail, тело запроса.
+  `feedback db=...`, `feedback request=...`, `feedback contract=...`). Не
+  логируются токен, chat id, текст события, телефон, e-mail, тело запроса.
 
 ## Событие в MAX
 
@@ -624,9 +647,10 @@ const { request, changed, event } = await transitionRequest(id, to, {
 
 ## Клиент MAX
 
-Клиент и MAX-часть конфигурации общие для API и worker
+Клиент и MAX-часть конфигурации общие для API (health) и worker
 (`packages/max/src/client.js`, `packages/max/src/config.js`), чтобы не
-появилось два лимитера с разными настройками.
+появилось два лимитера с разными настройками. Заявки отправляет только worker
+по outbox; API и CLI используют клиент для health и ручных проверок.
 
 - База: `https://platform-api2.max.ru` (старый `platform-api.max.ru` не
   используется). База зафиксирована в коде и в env не выносится.
@@ -637,28 +661,29 @@ const { request, changed, event } = await transitionRequest(id, to, {
 - Очередь сериализует отправки: не чаще одного сообщения в 600 мс (запас к
   лимиту 2 msg/s). `MAX_QUEUE_LIMIT` — максимум ожидающих; `MAX_QUEUE_WAIT_MS`
   — дедлайн ожидания; `MAX_REQUEST_TIMEOUT_MS` — таймаут одного запроса.
-- Клиент сам не ретраит: повтор без дедупликации может создать дубль. В API
-  пользователь получает `503` и может повторить сам; в worker повтор делает
-  outbox по расписанию.
+- Клиент сам не ретраит: повтор без дедупликации может создать дубль. В
+  worker повтор делает outbox по расписанию; API в MAX не отправляет и
+  отвечает `503` только при ошибке записи заявки в БД.
 - Тело ответа читается всегда, чтобы не течь сокетами. `200` с
   `success: false` или не-JSON телом считается ошибкой доставки.
 - Очередь клиента в памяти; у worker её заменяет outbox в PostgreSQL, поэтому
   рестарт процесса не теряет события.
 
-Коды MAX:
+Коды MAX (worker/CLI):
 
 | Ответ MAX | Результат |
 |---|---|
 | `200`, JSON `success !== false` | успех |
-| `200`, `success: false` | `MaxDeliveryError` → `503`, permanent для outbox |
-| `200`, не-JSON тело | `MaxDeliveryError('delivery')` → `503` |
-| `401` | `MaxNotConfiguredError` → `503` (токен) |
-| `400` | `MaxDeliveryError('payload')` → `503` |
-| `403`, `404` | `MaxDeliveryError('access')` → `503` |
-| `429`, `5xx`, сеть, таймаут | `MaxDeliveryError('delivery')` → `503` |
+| `200`, `success: false` | `MaxDeliveryError`, permanent для outbox |
+| `200`, не-JSON тело | `MaxDeliveryError('delivery')`, retry |
+| `401` | `MaxNotConfiguredError`, permanent (токен) |
+| `400` | `MaxDeliveryError('payload')`, permanent |
+| `403`, `404` | `MaxDeliveryError('access')`, permanent |
+| `429`, `5xx`, сеть, таймаут | `MaxDeliveryError('delivery')`, retry |
 
 `queue_full`, `queue_timeout`, `too_long`, `shutdown` — внутренние коды
-`MaxDeliveryError`; клиенту всё равно отдаётся фиксированный текст `503`.
+`MaxDeliveryError`; в worker они классифицируются как retry/permanent, а не
+отдаются HTTP-клиенту.
 
 ## Health и завершение
 
@@ -675,13 +700,15 @@ const { request, changed, event } = await transitionRequest(id, to, {
 ```
 
 Health не пингует MAX и не раскрывает токен/chat id. `activeRequests`
-считает только `/api/feedback`: статика и health не мешают drain.
+считает только `/api/feedback`: статика и health не мешают drain. API больше
+не отправляет в MAX, поэтому `queueDepth` здесь всегда 0; реальная очередь —
+outbox worker'а (метрики US-23). Проверка БД в readiness — US-23/T-03.
 
 - `SIGUSR2` — drain: новые заявки получают `503`, статика работает, очередь
   MAX отклоняется.
-- `SIGTERM`/`SIGINT` — `server.close()`, очередь отклоняется, активный `fetch`
-  не отменяется, ему дают завершиться или упасть по таймауту. Принудительный
-  exit 1 — через `MAX_REQUEST_TIMEOUT_MS + 5000`.
+- `SIGTERM`/`SIGINT` — `server.close()`, пул БД закрывается, очередь
+  отклоняется, активный fetch не отменяется: ему дают завершиться или упасть
+  по таймауту. Принудительный exit 1 — через `MAX_REQUEST_TIMEOUT_MS + 5000`.
 - `unhandledRejection` логируется, но не подменяет обработчик запроса.
 
 ## Конфигурация
@@ -696,6 +723,7 @@ Health не пингует MAX и не раскрывает токен/chat id. 
 | `HOST` | `127.0.0.1` | — | Bind; в Docker `0.0.0.0` |
 | `SITE_ORIGIN` | — | URL | Разрешённый Origin; в production обязателен `https` |
 | `PUBLIC_DIR` | `process.cwd()` (локально задаётся `apps/web`) | — | Корень статики |
+| `DATABASE_URL` | — | postgres URL | Рабочая БД; без неё приём заявок отвечает `503` |
 | `NODE_ENV` | `development` | — | `production` включает строгий Origin |
 | `MAX_BOT_TOKEN` | — | непустой, без `\r`/`\n` | Токен бота |
 | `MAX_CHAT_ID` | — | int64 строкой | ID канала/чата |
@@ -714,13 +742,16 @@ Health не пингует MAX и не раскрывает токен/chat id. 
 - `MAX_CHAT_ID` не приводится к `Number` — int64 теряет точность. Нечисловой ID
   считается ненастроенным каналом (`maxConfigured: false`); выход за int64 —
   ошибка старта.
-- `maxConfigured = Boolean(MAX_BOT_TOKEN && MAX_CHAT_ID)`. Если false, сервер
-  стартует, но заявки получают `503` «Отправка заявок пока не настроена…».
+- `maxConfigured = Boolean(MAX_BOT_TOKEN && MAX_CHAT_ID)`. Если false, API
+  стартует и принимает заявки в БД; worker завершится на старте и не доставит
+  события, пока MAX не настроен.
 - `SITE_ORIGIN` сохраняется как `url.origin` — без пути и trailing slash.
 - В `.env.example` стоит `TRUST_PROXY=1`, потому что production работает за
   nginx. При прямом запуске Node без прокси оставить `0`, иначе клиент сможет
   подделать `X-Forwarded-For` и обойти rate limit.
-- Без переменных из `.env` локальный запуск возможен, но заявки не уйдут.
+- Без переменных из `.env` локальный запуск возможен, но заявки не
+  принимаются (`503` без `DATABASE_URL`), а без MAX worker не доставит
+  накопленные события.
 
 ## Сертификат Минцифры
 

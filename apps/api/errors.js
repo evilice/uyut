@@ -1,9 +1,9 @@
 // Единый конверт ошибок нового API (DECOMPOSITION §3, TD-002).
 //
-// Старый POST /api/feedback сохраняет { success, message, field } до cutover
-// (US-02/T-05) и этот модуль не использует. Новые публичные и админские
-// маршруты отвечают { error: { code, message, field? } } и не раскрывают
-// SQL, значения полей и ПДн.
+// Старый POST /api/feedback после cutover (US-02/T-05) сохраняет
+// { success, message, field } и этот модуль не использует. Новые публичные и
+// админские маршруты отвечают { error: { code, message, field? } } и не
+// раскрывают SQL, значения полей и ПДн.
 import { DatabaseError } from '../../packages/core/src/db/errors.js';
 import { RequestContractError } from '../../packages/core/src/domain/request-contract.js';
 import { RequestServiceError } from '../../packages/core/src/services/requests.js';
