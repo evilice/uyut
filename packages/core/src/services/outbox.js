@@ -150,6 +150,80 @@ export async function getOutboxQueueStats(
   };
 }
 
+const DEFAULT_PRUNE_LIMIT = 1000;
+const MAX_PRUNE_LIMIT = 10_000;
+
+// Retention outbox: удаляет только отправленные события, доставленные раньше
+// явной границы. Возраст считается по sent_at: событие, долго пролежавшее в
+// dead-letter и отправленное сегодня, не должно удаляться сразу. dryRun по
+// умолчанию: необратимое удаление требует явного dryRun: false. Политику,
+// срок и расписание задаёт US-24/T-02; здесь только механизм пачками, чтобы
+// job мог повторять вызов без потери управления. Неотправленные
+// (pending/failed/dead) не попадают в выборку никогда.
+export async function pruneSentOutboxEvents(
+  pool,
+  { sentBefore, dryRun = true, limit = DEFAULT_PRUNE_LIMIT } = {},
+) {
+  if (!pool || typeof pool.query !== 'function') {
+    throw new TypeError('pruneSentOutboxEvents: нужен пул или клиент PostgreSQL.');
+  }
+  if (
+    !(sentBefore instanceof Date) ||
+    !Number.isFinite(sentBefore.getTime())
+  ) {
+    throw new TypeError('pruneSentOutboxEvents: sentBefore должен быть Date.');
+  }
+  if (typeof dryRun !== 'boolean') {
+    throw new TypeError('pruneSentOutboxEvents: dryRun должен быть boolean.');
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PRUNE_LIMIT) {
+    throw new TypeError(
+      `pruneSentOutboxEvents: limit должен быть целым числом от 1 до ${MAX_PRUNE_LIMIT}.`,
+    );
+  }
+
+  const cutoff = sentBefore.toISOString();
+  if (dryRun) {
+    const { rows } = await query(
+      pool,
+      `SELECT count(*)::int AS matched
+         FROM (
+           SELECT 1
+             FROM outbox_events
+            WHERE status = 'sent'
+              AND sent_at < $1::timestamptz
+            ORDER BY sent_at, id
+            LIMIT $2
+         ) AS batch`,
+      [cutoff, limit],
+    );
+    return { dryRun: true, matched: rows[0].matched, deleted: 0 };
+  }
+
+  const { rows } = await query(
+    pool,
+    `WITH batch AS (
+       SELECT id
+         FROM outbox_events
+        WHERE status = 'sent'
+          AND sent_at < $1::timestamptz
+        ORDER BY sent_at, id
+        LIMIT $2
+        FOR UPDATE SKIP LOCKED
+     ),
+     removed AS (
+       DELETE FROM outbox_events AS event
+        USING batch
+        WHERE event.id = batch.id
+       RETURNING event.id
+     )
+     SELECT (SELECT count(*) FROM batch)::int AS matched,
+            (SELECT count(*) FROM removed)::int AS deleted`,
+    [cutoff, limit],
+  );
+  return { dryRun: false, ...rows[0] };
+}
+
 // Ручной повтор dead-letter. Роль проверяется здесь, пока HTTP-слой US-13 не
 // ввёл административную сессию (US-10). Повтор пишет аудит в той же
 // транзакции, что и возврат события в очередь.

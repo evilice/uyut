@@ -396,6 +396,13 @@ rollback вместе с изменением, запрет update/delete, ма�
   старейшего события и ошибки worker'а — `getOutboxQueueStats` и
   `getOutboxWorkerErrors` (T-03); экспорт и алерты — US-23/T-04, расширенные
   тесты сбоев — US-05/T-06.
+- Retention outbox — `pruneSentOutboxEvents(pool, { sentBefore, dryRun,
+  limit })` (`packages/core/src/services/outbox.js`): удаляет только
+  `status = 'sent'` с `sent_at < sentBefore` (возраст от доставки, не от
+  создания), пачками. `dryRun` по умолчанию, `pending`/`failed`/`dead` не
+  выбираются. Частичный индекс — `0007_outbox_sent_retention_idx.sql`.
+  Удаление освобождает `dedupe_key`: окно producer-идемпотентности ограничено
+  сроком хранения (TD-027). Срок, политика и расписание — US-24/T-02.
 - `booking.*`, `digest.*` и `reminder.*` добавляются вместе со своими
   producer'ами в US-04 и US-09; контракт события от этого не меняется.
 
@@ -456,6 +463,13 @@ Worker — отдельный процесс `apps/worker` с циклом и gr
   `OUTBOX_POLL_MS` (1000), `OUTBOX_BATCH_SIZE` (20), `OUTBOX_LEASE_MS` (60000),
   `OUTBOX_MAX_ATTEMPTS` (8), `OUTBOX_RETRY_BASE_MS` (1000),
   `OUTBOX_RETRY_MAX_MS` (300000), `OUTBOX_HEARTBEAT_MS` (30000).
+- **Сбои.** 429/5xx/timeout остаются `failed` с payload и повторяются после
+  backoff; 401/403 и `payload`/`access` — `dead` без бесконечных попыток.
+  Падение между успешным `deliver` и `markOutboxSent` оставляет событие
+  повторяемым; в одном процессе повтор гасит in-memory dedupe по `dedupeKey`.
+  После рестарта карта пуста и повтор снова уходит в MAX — известное
+  ограничение R1 (TD-020), зафиксированное отдельным тестом. Два worker'а не
+  доставляют одно событие дважды (`SKIP LOCKED`).
 - **Логи.** Только тип события и технический код (`outbox.retry`,
   `outbox.dead`, `worker.heartbeat`); текст события, контакты, токен и chat id
   не логируются.
@@ -466,7 +480,10 @@ SKIP LOCKED, повторы, dead, max attempts, ручной повтор, ме
 Доставка: `packages/max/test/delivery.test.js` (рендер из БД,
 dedupe, постоянные ошибки, отсутствие ПДн в логах) и
 `packages/max/test/integration/outbox-delivery.test.js` (фейковый MAX,
-200/429/timeout/401, очистка payload).
+200/429/503/timeout/401/403, падение после `deliver` в том же процессе и
+после рестарта, два worker'а, метрики, отсутствие ПДн, очистка payload).
+Retention: `packages/core/test/outbox-retention.test.js` (dry-run, граница по
+`sent_at`, пачки, сохранность неотправленных).
 
 Проверки: `packages/core/test/unit/outbox-events.test.js` (каталог, формы
 payload, отсутствие ПДн, `dedupeKey`, `occurredAt`),
