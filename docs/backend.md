@@ -818,18 +818,23 @@ npm run max:send-test    # «Проверка связи УЮТ» в канал
 ## Тесты
 
 ```bash
-npm test            # node --test apps/api/test/*.test.js
+npm test            # node:test: api, core/unit, max; БД не нужна
 TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run test:db
 TZ=UTC npm test     # проверка независимости дат от TZ
 ```
 
 `npm test` не требует БД. `npm run test:db` не читает `.env`: нужен явно
+переданный `TEST_DATABASE_URL`, имя БД должно
 оканчиваться на `test`, `test_tNN` или `test_audit` — отдельная БД
 задачи/аудита (например, `uyut_test`, `uyut_test_t04`,
 `uyut_test_audit`). Тестовый helper дополнительно отказывается
 работать, если строка совпадает с `DATABASE_URL`.
-миграции с нуля, advisory lock, checksum, порядок версий, откат транзакции,
-недоступная БД.
+
+`npm run test:db` покрывает миграции с нуля, advisory lock, checksum, порядок
+версий, откат транзакции и недоступную БД.
+
+Оба прогона выполняет CI (`.github/workflows/ci.yml`) на push в `main` и pull
+request: сервис `postgres:16-alpine`, отдельная БД `uyut_test`, `TZ=UTC`.
 
 Покрыто: конфиг и int64, статика/deny-list/кэш, Origin/тело/rate limit,
 валидация (границы, даты, чужие поля, honeypot), текст события, MAX-клиент

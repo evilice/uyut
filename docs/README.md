@@ -37,6 +37,9 @@ User Stories и правила декомпозиции. Декомпозици�
   `GET /api/health`.
 - `npm test` — зелёный; локальный Docker-smoke пройден 2026-11-29: снаружи
   доступен только nginx, API отвечает JSON, служебные файлы отдают `404`.
+- GitHub Actions (`.github/workflows/ci.yml`) на push в `main` и pull request
+  запускает `npm test` и `npm run test:db` на свежем `postgres:16-alpine` с
+  отдельной тестовой БД.
 - TLS-конфигурация проверена 2026-12-01 с временным сертификатом:
   `http → https`, `www → apex`, HTTP/2, ACME-челлендж, API по TLS.
 - MAX проверен локально с реальным токеном (`max:check`, 2026-11-29): бот
@@ -209,6 +212,9 @@ npm test           # node:test, серверные тесты (БД не нуж�
 TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run test:db
 # test:db дополнительно проверяет HTTP → createRequest → PostgreSQL → outbox
 ```
+
+Оба прогона выполняет CI (`.github/workflows/ci.yml`) на push в `main` и pull
+request: `postgres:16-alpine`, отдельная БД `uyut_test`, `TZ=UTC`.
 
 Секреты и MAX-команды требуют `.env` (образец — `.env.example`). Подробности —
 в [`backend.md`](backend.md#конфигурация).

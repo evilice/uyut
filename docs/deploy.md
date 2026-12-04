@@ -17,6 +17,7 @@
 | `deploy/init-letsencrypt.sh` | Первичная выдача сертификата Let's Encrypt и запуск HTTPS |
 | `deploy/renew-cert.sh` | Продление сертификата и reload nginx (по cron) |
 | `.env.example` | Образец конфигурации |
+| `.github/workflows/ci.yml` | CI: `npm test` и `npm run test:db` на `postgres:16-alpine` |
 | `certs/russian_trusted.pem` | CA Минцифры; в git не попадает |
 | `deploy/letsencrypt/`, `deploy/certbot-www/` | Сертификаты и ACME-челленджи; в git не попадают |
 
