@@ -13,6 +13,7 @@
     "db:migrate": "bash -c 'set -a; [ -f .env ] && . ./.env; set +a; exec node packages/core/src/db/cli.js migrate'",
     "db:reset": "bash -c 'set -a; [ -f .env ] && . ./.env; set +a; exec node packages/core/src/db/cli.js reset'",
     "test:db": "node --test --test-concurrency=1 packages/core/test/*.test.js packages/core/test/unit/*.test.js packages/max/test/*.test.js packages/max/test/integration/*.test.js apps/api/test/integration/*.test.js",
+    "test:backup": "node --test --test-concurrency=1 deploy/test/backup.test.js",
     "max:check": "bash -c 'set -a; . ./.env; set +a; exec node apps/api/max-cli.js check'",
     "max:chat-id": "bash -c 'set -a; . ./.env; set +a; exec node apps/api/max-cli.js chat-id'",
     "max:send-test": "bash -c 'set -a; . ./.env; set +a; exec node apps/api/max-cli.js send-test'",

@@ -16,8 +16,10 @@
 | `deploy/nginx.conf` | `:80` → ACME/redirect, `:443` TLS, reverse proxy, JSON-ошибки API, перезапись `X-Forwarded-For` |
 | `deploy/init-letsencrypt.sh` | Первичная выдача сертификата Let's Encrypt и запуск HTTPS |
 | `deploy/renew-cert.sh` | Продление сертификата и reload nginx (по cron) |
+| `deploy/backup.sh` | Ежедневный `pg_dump`, шифрование, retention и метаданные (US-23/T-01) |
+| `deploy/test/backup.test.js` | Integration-проверка бэкапа (`npm run test:backup`) |
 | `.env.example` | Образец конфигурации |
-| `.github/workflows/ci.yml` | CI: `npm test` и `npm run test:db` на `postgres:16-alpine` |
+| `.github/workflows/ci.yml` | CI: `npm test`, `npm run test:db` и `npm run test:backup` на `postgres:16-alpine` |
 | `certs/russian_trusted.pem` | CA Минцифры; в git не попадает |
 | `deploy/letsencrypt/`, `deploy/certbot-www/` | Сертификаты и ACME-челленджи; в git не попадают |
 
@@ -135,8 +137,158 @@ TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run tes
 - `ALLOW_DB_RESET=1 npm run db:reset` пересоздаёт схему `public`; без явного
   флага команда отказывается работать.
 - Порт `5432` публикуется только на loopback (сознательный компромисс для
-  миграций/бэкапов с хоста). Резервное копирование, восстановление и
-  retention — задачи US-23.
+  миграций и `test:db` с хоста). Бэкап и восстановление порт не используют:
+  они ходят через `docker compose exec` (TD-003).
+
+## Бэкапы PostgreSQL
+
+`deploy/backup.sh` делает ежедневный логический бэкап: `pg_dump` из контейнера
+`db`, сжатие (`-Fc -Z 9`), шифрование AES-256-CBC (`openssl`, PBKDF2),
+проверку архива через `pg_restore --list`, retention и метаданные. RPO — 24
+часа, RTO — 4 часа для логических сбоев и порчи данных. Отказ всего VDS теряет
+и прод, и бэкапы: это принятый риск, отдельной защиты от отказа сервера в R1
+нет.
+
+Почему `docker compose exec`: дамп идёт по локальному сокету внутри `db`,
+`POSTGRES_USER`/`POSTGRES_DB`/`POSTGRES_PASSWORD` берутся из env контейнера, а
+не из аргументов на хосте: пароля и `DATABASE_URL` нет в `ps` и логах; порт
+`5432` для бэкапа не нужен (TD-003).
+
+### Настройка (один раз)
+
+1. Каталог на отдельном диске/разделе VDS и ключ шифрования. Каталог — `700`,
+   ключ — `600`, владелец — тот, от кого работает cron (обычно root). Ключ —
+   не короче 32 символов (документированный вариант — 64 hex-символа):
+
+   ```bash
+   sudo install -d -m 700 /mnt/backups/uyut
+   sudo install -d -m 700 /etc/uyut
+   sudo sh -c 'openssl rand -hex 32 > /etc/uyut/backup.key'
+   sudo chmod 600 /etc/uyut/backup.key
+   ```
+
+   Скрипт откажется работать, если ключ короче/пустой, содержит больше одной
+   непустой строки (OpenSSL читает только первую), читается группой или
+   остальными либо принадлежит другому пользователю. Если `BACKUP_DIR`
+   оказался на том же устройстве, что проект **или данные PostgreSQL**
+   (например, забыли смонтировать отдельный диск, а Docker data root лежит
+   рядом), запуск по умолчанию падает: бэкап не переживёт отказ диска и может
+   заполнить ФС. Если устройство данных PostgreSQL определить не удалось,
+   запуск тоже падает: проверка не считается выполненной. Для локальной
+   проверки это можно явно разрешить переменными окружения
+   `BACKUP_ALLOW_SAME_DEVICE=1` и `BACKUP_ALLOW_UNKNOWN_DB_DEVICE=1` (в `.env`
+   они не читаются, чтобы локальный флаг не уехал в production-cron).
+
+   Ключ и каталог бэкапов в git не попадают (`.gitignore`). Храните копию
+   ключа вне VDS у `owner`: без него бэкапы не расшифровать (ротация — TD-028).
+
+2. Cron от root. Блокировка от параллельного запуска — внутри скрипта
+   (`flock`), внешний `flock` не нужен:
+
+   ```cron
+   # /etc/cron.d/uyut-backup
+   SHELL=/bin/bash
+   PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+   17 3 * * * root cd /opt/uyut && BACKUP_DIR=/mnt/backups/uyut BACKUP_ENCRYPTION_KEY_FILE=/etc/uyut/backup.key ./deploy/backup.sh >>/var/log/uyut-backup.log 2>&1
+   ```
+
+   `BACKUP_RETENTION_DAYS` (по умолчанию `30`) задаёт срок хранения. Для
+   journald вместо файла можно завернуть запуск в `systemd-cat`; сама логика
+   от планировщика не зависит.
+
+3. Первый запуск и проверка:
+
+   ```bash
+   cd /opt/uyut
+   sudo BACKUP_DIR=/mnt/backups/uyut \
+     BACKUP_ENCRYPTION_KEY_FILE=/etc/uyut/backup.key ./deploy/backup.sh
+   sudo ls -l /mnt/backups/uyut
+   sudo cat /mnt/backups/uyut/last-status.json
+   ```
+
+   Успешный запуск печатает `backup: ok ... size=... duration=... sha256=...`
+   и возвращает `0`.
+
+### Что создаётся
+
+| Файл | Назначение |
+|---|---|
+| `uyut-<UTC>-<pid>.dump.enc` | Зашифрованный `pg_dump` (custom format, сжатие) |
+| `uyut-<UTC>-<pid>.dump.enc.json` | Метаданные: статус, даты, длительность, размер, sha256, имя файла |
+| `last-status.json` | Последний запуск: `ok`/`failed`, код выхода, код ошибки, размер, длительность |
+| `last-success.epoch` | Unix-время последнего успешного бэкапа |
+| `backup.prom` | Prometheus textfile: успех, код выхода, длительность, размер, возраст успеха — для US-23/T-04. Путь можно вынести через `BACKUP_METRICS_FILE`, права — `BACKUP_METRICS_MODE` (по умолчанию `600`) |
+| `.backup.lock` | Блокировка от параллельного запуска |
+
+Retention удаляет только `uyut-*.dump.enc` и их `.json` старше
+`BACKUP_RETENTION_DAYS` по `mtime`; ключ, статусы, метрики и только что
+созданный бэкап не трогает. Ведущие нули нормализуются (`030` = 30 дней,
+`08` = 8 дней); нечисловое значение и `< 1` — ошибка запуска, а не удаление
+всего каталога. Ошибка `find`/`rm` в retention тоже даёт ненулевой код, чтобы
+старые ПДн не оставались «молча».
+
+### Ошибки и метрика
+
+Любая ошибка (нет/слабый ключ, слабые права, тот же диск, `pg_dump`,
+повреждённый архив, retention) возвращает ненулевой код, пишет
+`last-status.json` со `status: failed` и `error`, обновляет `backup.prom`
+(`uyut_backup_last_run_success 0`). Cron сохраняет код выхода и лог;
+`last-success.epoch` при ошибке не меняется.
+
+`backup.prom` пишется только при запуске, поэтому `uyut_backup_last_success_age_seconds`
+— возраст на момент запуска. Алерт «бэкапа нет» в US-23/T-04 должен строиться
+по `time() - uyut_backup_last_success_timestamp_seconds` и staleness
+`uyut_backup_last_run_timestamp_seconds`, а не по сохранённому `age`. Если диск
+бэкапов заполнен и метрика не обновилась, staleness как раз покажет проблему.
+Стандартный node_exporter не прочитает файл внутри каталога `700`; для
+textfile collector задайте `BACKUP_METRICS_FILE` вне каталога бэкапов и
+`BACKUP_METRICS_MODE=644` (или читайте метрику от root). Параллельный запуск
+завершается кодом `75` и не затирает состояние.
+
+Секреты в лог и `ps` не попадают: `pg_dump` получает `POSTGRES_*` внутри
+контейнера, ключ передаётся OpenSSL только через `-pass file:`. В лог пишутся
+имя файла, размер, длительность и sha256 — без ПДн.
+
+### Расшифровка и восстановление
+
+Перед расшифровкой сверьте sha256 с метаданными: это ловит повреждение файла
+при копировании/хранении. Полное восстановление и smoke — US-23/T-02.
+
+```bash
+sha256sum /mnt/backups/uyut/uyut-....dump.enc   # сравнить с .dump.enc.json
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+  -pass file:/etc/uyut/backup.key \
+  -in /mnt/backups/uyut/uyut-....dump.enc > /tmp/uyut.dump
+```
+
+Параметры шифрования (`aes-256-cbc`, `-pbkdf2`, `-iter 200000`) должны
+совпадать с `deploy/backup.sh`. CBC без MAC — осознанный компромисс T-01:
+sha256 и `pg_restore --list` ловят повреждение, но не подмену (TD-029). Не
+восстанавливать поверх прод-БД без runbook: сначала проверка на временной
+локальной БД.
+
+### Проверки
+
+- integration: `npm run test:backup` (нужны Docker, `openssl`, `flock`) —
+  поднимает временный PostgreSQL, делает реальный `pg_dump`, проверяет
+  расшифровку и `pg_restore --list`, метаданные и права, retention (включая
+  `00`/`000`, `030`/`08` по mtime), повторный и параллельный запуск, ошибку
+  compose и реальный сбой `pg_dump`, пустой/короткий ключ и ключ с пустой
+  первой строкой, `.env` с кавычками/CR, отсутствие ключа/пароля/
+  `DATABASE_URL` в выводе, падение `find` в retention. Отдельный тест —
+  fail-closed, когда `BACKUP_DIR` и данные PostgreSQL на одном устройстве, а
+  проект на другом, и когда устройство данных БД не определяется. CI запускает
+  шаг после `test:db`.
+- manual: первый запуск, повторный запуск, остановленный `db` (ошибка видна,
+  код ненулевой), старый файл в каталоге (удаляется retention), установка и
+  первый плановый запуск cron на VDS с записью результата в runbook T-02.
+- security: права `700/600`; ключ не в git; ключа, пароля и `DATABASE_URL` нет
+  в выводе; во время запуска `ps -eo args | grep -E 'pg_dump|openssl'` не
+  содержит ключа/пароля (host-`ps`, manual на VDS); при слабом/многострочном
+  ключе или том же диске запуск падает.
+- edge case «диск заполнен»: дамп падает, partial удаляется, cron получает
+  ненулевой код, staleness-метрика не обновляется; полный сценарий — учения
+  US-23/T-06.
 
 ## nginx
 

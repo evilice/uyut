@@ -22,6 +22,12 @@ certs/
 deploy/letsencrypt/
 deploy/certbot-www/
 
+# Бэкапы PostgreSQL и ключ шифрования (US-23/T-01): только на VDS
+backups/
+deploy/backup.key
+*.dump.enc
+*.dump.enc.json
+
 # Исходные фото: хранятся во внешнем архиве, в репозитории и на сайте не нужны.
 # На время пересборки превью их возвращают в эти пути (см. tools/README.md).
 /assets/master-classes-jpeg/

@@ -38,8 +38,9 @@ User Stories и правила декомпозиции. Декомпозици�
 - `npm test` — зелёный; локальный Docker-smoke пройден 2026-11-29: снаружи
   доступен только nginx, API отвечает JSON, служебные файлы отдают `404`.
 - GitHub Actions (`.github/workflows/ci.yml`) на push в `main` и pull request
-  запускает `npm test` и `npm run test:db` на свежем `postgres:16-alpine` с
-  отдельной тестовой БД.
+  запускает `npm test`, `npm run test:db` на свежем `postgres:16-alpine` с
+  отдельной тестовой БД и `npm run test:backup` (временный PostgreSQL в
+  Docker).
 - TLS-конфигурация проверена 2026-12-01 с временным сертификатом:
   `http → https`, `www → apex`, HTTP/2, ACME-челлендж, API по TLS.
 - MAX проверен локально с реальным токеном (`max:check`, 2026-11-29): бот
@@ -60,6 +61,12 @@ User Stories и правила декомпозиции. Декомпозици�
   задан, статика и health работают, а приём заявок отвечает `503`.
 - Платформа PostgreSQL готова: сервис `db`, пул, миграции, тестовая БД и
   integration-тесты (`npm run db:migrate`, `npm run test:db`).
+- Ежедневные бэкапы PostgreSQL готовы (US-23/T-01): `deploy/backup.sh` делает
+  `pg_dump` из контейнера `db`, сжимает и шифрует AES-256 ключом с правами
+  `600`, проверяет архив через `pg_restore --list`, требует отдельный диск от
+  проекта и данных PostgreSQL (иначе запуск падает), хранит 30 дней и пишет
+  метаданные и Prometheus-метрику `backup.prom`. Запуск — cron, параллельные запуски
+  блокируются. Проверенное восстановление и runbook — US-23/T-02.
 - Worker outbox готов (`packages/core/src/services/outbox-worker.js`, процесс
   `apps/worker`): аренда через `SKIP LOCKED`, повторы с backoff, dead-letter,
   ручной повтор и метрики очереди. Доставка в MAX подключена (US-05/T-04):
