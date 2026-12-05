@@ -250,7 +250,13 @@ test('status_changed и alert.raised дают короткий безопасн�
   });
 
   assert.equal(client.calls[0], '<b>Заявка № 42</b>\nСтатус: Подтверждена');
-  assert.equal(client.calls[1], '<b>⚠️ Алерт: backup_old</b>\nУровень: critical');
+  assert.equal(
+    client.calls[1],
+    '<b>⚠️ Алерт: backup_old</b>\nУровень: critical\n' +
+      'Успешный бэкап старше суточного RPO — данные не защищены.\n' +
+      'Проверить: cron uyut-backup; диск; запустить backup.sh вручную.\n' +
+      'Runbook: docs/alerts-runbook.md (VDS: /srv/uyut/docs/alerts-runbook.md)',
+  );
 });
 
 test('неизвестный тип — постоянная ошибка unsupported_type', async () => {

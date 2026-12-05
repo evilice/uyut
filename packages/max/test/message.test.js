@@ -4,7 +4,12 @@
 // день недели и год в дате, длина ≤4000, отсутствие чужих полей.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMaxMessage } from '../src/message.js';
+import {
+  ALERT_TEXTS,
+  renderAlertRaised,
+  renderAlertResolved,
+  renderMaxMessage,
+} from '../src/message.js';
 
 // 12:00Z = 16:00 в Europe/Saratov; текущий год для дат — 2026.
 const NOW = new Date('2026-11-29T12:00:00Z');
@@ -168,4 +173,50 @@ test('в тексте нет служебных данных', () => {
   for (const secret of ['127.0.0.1', 'Authorization', 'chat_id', 'User-Agent', 'http://', 'https://']) {
     assert.equal(text.includes(secret), false);
   }
+});
+
+// Алерты эксплуатации (US-23/T-05): actionable-текст из каталога кодов.
+
+test('алерт: каждый код каталога рендерит код, уровень, суть, действие и runbook', () => {
+  const codes = Object.keys(ALERT_TEXTS);
+  assert.ok(codes.length >= 12, 'каталог покрывает алерты R1');
+  for (const code of codes) {
+    const { text, truncated } = renderAlertRaised({ code, severity: 'critical' });
+    assert.equal(truncated, false, code);
+    assert.ok(text.startsWith(`<b>⚠️ Алерт: ${code}</b>\nУровень: critical\n`), code);
+    assert.ok(text.includes(ALERT_TEXTS[code].summary), code);
+    assert.ok(text.includes(`Проверить: ${ALERT_TEXTS[code].action}`), code);
+    assert.ok(text.includes('Runbook: docs/alerts-runbook.md'), code);
+    assert.ok(text.length <= 4000, code);
+  }
+});
+
+test('алерт: неизвестный код — безопасный общий текст, код экранируется', () => {
+  const { text } = renderAlertRaised({ code: '<script>&x', severity: 'warning' });
+  assert.ok(text.includes('&lt;script&gt;&amp;x'));
+  assert.ok(!text.includes('<script>'));
+  assert.ok(text.includes('Технический алерт эксплуатации.'));
+  assert.ok(text.includes('Runbook: docs/alerts-runbook.md'));
+  const empty = renderAlertRaised({});
+  assert.ok(empty.text.includes('<b>⚠️ Алерт: </b>'));
+});
+
+test('алерт: в тексте нет ПДн, токенов и служебных данных', () => {
+  for (const code of Object.keys(ALERT_TEXTS)) {
+    const { text } = renderAlertRaised({ code, severity: 'warning' });
+    for (const secret of ['Authorization', 'chat_id', 'Bearer', 'http://', 'https://', '+7', '@']) {
+      assert.equal(text.includes(secret), false, `${code}: ${secret}`);
+    }
+  }
+});
+
+test('восстановление: код, отметка ✅ и runbook; неизвестный код экранируется', () => {
+  const { text, truncated } = renderAlertResolved({ code: 'db_unavailable' });
+  assert.equal(truncated, false);
+  assert.ok(text.startsWith('<b>✅ Восстановлено: db_unavailable</b>'));
+  assert.ok(text.includes('Проблема больше не наблюдается.'));
+  assert.ok(text.includes('Runbook: docs/alerts-runbook.md'));
+  const evil = renderAlertResolved({ code: '<b>&' });
+  assert.ok(evil.text.includes('&lt;b&gt;&amp;'));
+  assert.ok(!evil.text.includes('<b>&'));
 });

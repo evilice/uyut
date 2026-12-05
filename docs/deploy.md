@@ -13,16 +13,20 @@
 | `.dockerignore` | Не пускает в образ секреты, CA, тесты, docs, tools |
 | `docker-compose.yml` | Сервисы `nginx`, `app`, `worker`, `db`, `certbot`, healthcheck, монтирование CA и TLS |
 | `deploy/postgres/init/01-test-db.sh` | Создаёт отдельную тестовую БД при первом старте `db` |
-| `deploy/nginx.conf` | `:80` → ACME/redirect, `:443` TLS, reverse proxy, JSON-ошибки API, перезапись `X-Forwarded-For` |
+| `deploy/nginx.conf` | `:80` → ACME/redirect, `:443` TLS, reverse proxy, JSON-ошибки API, перезапись `X-Forwarded-For`, rate limit `/api/ready` |
 | `deploy/init-letsencrypt.sh` | Первичная выдача сертификата Let's Encrypt и запуск HTTPS |
 | `deploy/renew-cert.sh` | Продление сертификата и reload nginx (по cron) |
 | `deploy/backup.sh` | Ежедневный `pg_dump`, шифрование, retention и метаданные (US-23/T-01) |
 | `deploy/restore.sh` | Проверенное восстановление во временную БД, smoke и отчёт (US-23/T-02) |
+| `deploy/alerts.sh` | Контур алертов R1: пороги, дедупликация, cooldown, MAX/Telegram (US-23/T-05) |
 | `deploy/test/backup.test.js` | Integration-проверка бэкапа (`npm run test:backup`) |
 | `deploy/test/restore.test.js` | Integration-проверка восстановления (`npm run test:restore`) |
+| `deploy/test/alerts.test.js` | Integration-проверка алертов (`npm run test:alerts`) |
 | `docs/restore-runbook.md` | Runbook восстановления для `owner`: проверки, ошибки, полное восстановление |
+| `docs/alerts-runbook.md` | Runbook алертов и инцидентов: коды, каналы, установка, отказ VDS |
+| `docs/incidents.md` | Журнал инцидентов владельца |
 | `.env.example` | Образец конфигурации |
-| `.github/workflows/ci.yml` | CI: `npm test`, `npm run test:db`, `npm run test:backup` и `npm run test:restore` на `postgres:16-alpine` |
+| `.github/workflows/ci.yml` | CI: `npm test`, `npm run test:db`, `npm run test:backup`, `npm run test:restore` и `npm run test:alerts` на `postgres:16-alpine` |
 | `certs/russian_trusted.pem` | CA Минцифры; в git не попадает |
 | `deploy/letsencrypt/`, `deploy/certbot-www/` | Сертификаты и ACME-челленджи; в git не попадают |
 
@@ -617,10 +621,32 @@ docker compose ps
   отсутствие событий само по себе не сбой.
 - Healthcheck `worker` — `node apps/worker/cli.js health` каждые 30 с:
   БД + свежесть собственного heartbeat; `failing` → unhealthy.
-- Алерты: 5xx и повторяющиеся `401/403` в логах.
+- Алерты (US-23/T-05): `deploy/alerts.sh` по cron каждые 5 минут — БД,
+  worker/outbox, MAX 401/403, диск, бэкап/восстановление, ошибки аудита.
+  Каналы: рабочая группа MAX (через outbox `alert.raised`, при мёртвой
+  БД/worker — напрямую) и Telegram разработчика (всегда напрямую).
+  Анти-шум: cooldown 6 ч, повтор только при сохраняющейся проблеме,
+  «✅ Восстановлено». Коды, пороги, установка cron и план при отказе VDS —
+  в [`alerts-runbook.md`](alerts-runbook.md). Метрики контура —
+  `/var/lib/uyut-alerts/alerts.prom`, лог — `/var/log/uyut-alerts.log`.
 - `docker compose ps` — `app` healthy, `worker` healthy, без частых restarts.
-- После каждого деплоя — ручное тестовое событие в канал.
-- PII в логах нет: сервер пишет только класс/код события.
+- После каждого деплоя — ручное тестовое событие в канал; тест алертов —
+  `ALERT_SEND_TEST=<код>` в тестовый чат (runbook, раздел 5).
+- PII в логах нет: сервер пишет только класс/код события; алерты — только
+  технические коды и счётчики.
+
+Cron алертов (устанавливается один раз, см.
+[`alerts-runbook.md`](alerts-runbook.md#5-установка-и-настройка-один-раз-vds)):
+
+```cron
+# /etc/cron.d/uyut-alerts
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+*/5 * * * * root cd /srv/uyut && ./deploy/alerts.sh >>/var/log/uyut-alerts.log 2>&1
+```
+
+Перед установкой: `METRICS_TOKEN` в `.env` (пересоздать app/worker),
+`TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` для канала разработчика.
 
 ## Ограничения
 

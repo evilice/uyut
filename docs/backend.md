@@ -389,9 +389,10 @@ rollback вместе с изменением, запрет update/delete, ма�
   `appendAudit`. Изменение, аудит и событие коммитятся или откатываются вместе.
 - Повтор с тем же `dedupe_key` — не ошибка и не второе событие:
   `INSERT ... ON CONFLICT (dedupe_key) DO NOTHING` возвращает `null`.
-  Форматы: `request.created:<requestId>` и
-  `request.status_changed:<requestId>:<version>`; no-op перехода события не
-  создаёт.
+  Форматы: `request.created:<requestId>`,
+  `request.status_changed:<requestId>:<version>` и
+  `alert.raised:<код>:<epoch отправки>` (US-23/T-05); no-op перехода события
+  не создаёт.
 - Минимальные метрики R1 — `getOutboxStats(pool, { from, to })`
   (`packages/core/src/services/outbox.js`): созданные события по типам и
   статусам за `[from, to)`, и `getOutboxWriteErrors()`
@@ -441,7 +442,9 @@ Worker — отдельный процесс `apps/worker` с циклом и gr
   исчерпаны попытки: событие не теряется, но и не зацикливается.
 - **Доставка.** Адаптер `createMaxDelivery` обрабатывает `request.created`
   (текущий формат уведомления формы), `request.status_changed` (короткое
-  сообщение с номером и статусом до карточек US-07) и `alert.raised`.
+  сообщение с номером и статусом до карточек US-07) и `alert.raised`
+  (actionable-текст из каталога `ALERT_TEXTS`: код, уровень, что сломано,
+  что проверить, ссылка на runbook — US-23/T-05).
   Заявка читается из БД по `requestId`: контактов и текста в payload outbox
   нет. Неизвестный тип, отсутствующая заявка и некорректный payload —
   постоянные ошибки (`unsupported_type`, `request_missing`,
@@ -802,12 +805,25 @@ healthcheck): проверяет **только БД и свежесть heartbe
   сравнение за постоянное время (`timingSafeEqual` по sha256).
 - nginx снаружи отдаёт JSON-404, идентичный ответу Node для неизвестного
   `/api/*` (`location = /api/metrics`): scrape только из внутренней сети,
-  например с хоста VDS:
+  например с хоста VDS. Токен передаётся через stdin, а не аргументом:
+  argv процессов виден через `/proc` любому локальному пользователю
+  (тот же приём использует `deploy/alerts.sh`):
 
   ```bash
-  docker compose exec app wget -qO- \
-    --header="Authorization: Bearer $METRICS_TOKEN" \
-    'http://127.0.0.1:3000/api/metrics?format=prometheus'
+  printf '%s\n' "$METRICS_TOKEN" | docker compose exec -T app node -e '
+    let input = "";
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (c) => { input += c; });
+    process.stdin.on("end", async () => {
+      const token = input.split("\n")[0].trim();
+      const r = await fetch("http://127.0.0.1:3000/api/metrics?format=prometheus", {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!r.ok) process.exit(1);
+      process.stdout.write(await r.text());
+    });
+  '
   ```
 
 - Другой метод — `405` + `Allow: GET, HEAD`. Сбой сбора — `503` без деталей.
@@ -851,6 +867,42 @@ healthcheck): проверяет **только БД и свежесть heartbe
 `apps/api/test/metrics.test.js` (закрытость, auth, форматы, 405/503, счётчик
 5xx, конфиг), `apps/api/test/integration/metrics-db.test.js` (HTTP + БД,
 недоступная БД без строки подключения).
+
+### Алерты (US-23/T-05)
+
+Контур алертов — `deploy/alerts.sh`, cron на хосте VDS каждые 5 минут
+(не процесс приложения). Полная документация:
+[`alerts-runbook.md`](alerts-runbook.md) (коды, пороги, каналы, установка,
+план при отказе VDS).
+
+- Сигналы: `/api/metrics` (внутренний scrape с `METRICS_TOKEN`),
+  `backup.prom`/`restore.prom` на хосте (TD-035), `df`. Коды R1:
+  `app_unavailable`, `db_unavailable`, `worker_stopped`, `outbox_lag`,
+  `outbox_dead`, `max_auth`, `disk_full`, `backup_failed`, `backup_old`,
+  `restore_failed`, `restore_old`, `audit_write_errors`.
+- Контракт доставки в MAX — событие `alert.raised` в outbox
+  (`dedupe_key = alert.raised:<код>:<epoch отправки>`); доставляет worker
+  адаптером US-05/T-04. Если БД/worker недоступны или enqueue не удался —
+  прямой MAX Bot API с хоста. Telegram разработчика — всегда напрямую.
+- Текст — единый каталог `ALERT_TEXTS` в `packages/max/src/message.js`:
+  `renderAlertRaised` (код, уровень, что сломано, что проверить, runbook)
+  и `renderAlertResolved` (восстановление). Cron-скрипт рендерит тем же
+  кодом через node в контейнере app; app недоступен — сокращённый текст.
+  Неизвестный код — общий безопасный текст; значения экранируются.
+- Анти-шум: состояние per-code в `ALERT_STATE_DIR`, cooldown
+  `ALERT_COOLDOWN_SEC` (6 ч), повтор только при сохраняющейся проблеме,
+  «✅ Восстановлено» при снятии; недоступный источник сигнала не снимает
+  чужие firing-состояния.
+- Метрики контура — `ALERT_STATE_DIR/alerts.prom`: доставленные/подавленные/
+  ошибки по каналам, firing, свежесть scrape. ПДн и секретов нет; токены
+  передаются через stdin (curl `--config -`, scrape), не в argv.
+- Публичный `/api/ready` ограничен `limit_req` на nginx (TD-033): контур
+  алертов внутренний, снаружи endpoint мониторингом не используется.
+
+Проверки: `deploy/test/alerts.test.js` (`npm run test:alerts`: пороги,
+дедупликация, cooldown, восстановление, каналы и fallback, секреты не в
+argv/логах, конфигурация, flock, SQL enqueue на реальном PostgreSQL),
+`packages/max/test/message.test.js` (каталог текстов, экранирование, ПДн).
 
 ## Конфигурация
 

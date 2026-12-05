@@ -47,6 +47,7 @@ VDS теряет и прод, и бэкапы — принятый риск R1; 
 cat /mnt/backups/uyut/last-status.json    # status: ok, возраст ≤ 24 ч
 cat /mnt/backups/uyut/last-restore.json   # status: ok, rto_ok: 1
 tail -n 5 /mnt/backups/uyut/restore-history.jsonl
+cat /var/lib/uyut-alerts/alerts.prom      # last_run_success 1, firing 0 (alerts-runbook §6)
 ```
 
 Норма: `last-status.json` — `ok`; `last-restore.json` — `ok`,
@@ -205,6 +206,8 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 добавляется `BACKUP_ALLOW_SAME_DEVICE=1`; при подключении второго диска
 флаг убирается, каталог переносится на него.
 
-Алерты на ошибки бэкапа/восстановления и возраст бэкапа подключаются в
-US-23/T-05 по метрикам `backup.prom`/`restore.prom` (US-23/T-04). До них
-плановая проверка — раздел 2.
+Алерты на ошибки бэкапа/восстановления и возраст бэкапа подключены
+(US-23/T-05): `deploy/alerts.sh` читает `backup.prom`/`restore.prom` на хосте
+и поднимает `backup_failed`/`backup_old`/`restore_failed`/`restore_old`.
+Установка и разбор — [`alerts-runbook.md`](alerts-runbook.md). Плановая
+проверка вручную — раздел 2.

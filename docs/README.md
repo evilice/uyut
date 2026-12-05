@@ -39,8 +39,8 @@ User Stories и правила декомпозиции. Декомпозици�
   доступен только nginx, API отвечает JSON, служебные файлы отдают `404`.
 - GitHub Actions (`.github/workflows/ci.yml`) на push в `main` и pull request
   запускает `npm test`, `npm run test:db` на свежем `postgres:16-alpine` с
-  отдельной тестовой БД, `npm run test:backup` и `npm run test:restore`
-  (временный PostgreSQL в Docker).
+  отдельной тестовой БД, `npm run test:backup`, `npm run test:restore` и
+  `npm run test:alerts` (временный PostgreSQL в Docker).
 - TLS-конфигурация проверена 2026-12-01 с временным сертификатом:
   `http → https`, `www → apex`, HTTP/2, ACME-челлендж, API по TLS.
 - MAX проверен локально с реальным токеном (`max:check`, 2026-11-29): бот
@@ -85,10 +85,20 @@ User Stories и правила декомпозиции. Декомпозици�
 - Health/readiness готовы (US-23/T-03): `GET /api/health` — liveness без
   изменений; `GET /api/ready` проверяет БД, миграции, свежесть heartbeat
   worker'а и переполнение/lag outbox (`ok/degraded/failing`, `failing` → 503,
-  пустая очередь — норма). Worker пишет heartbeat в `worker_heartbeats`
-  каждые 30 с; отдельный health — `node apps/worker/cli.js health`
-  (healthcheck в compose). Опечатка в `DATABASE_URL` падает на старте
-  (TD-023 закрыт). Контракт — [`backend.md`](backend.md#readiness-us-23t-03).
+  пустая очередь — норма; снаружи ограничен `limit_req`, TD-033 закрыт).
+  Worker пишет heartbeat в `worker_heartbeats` каждые 30 с; отдельный
+  health — `node apps/worker/cli.js health` (healthcheck в compose).
+  Опечатка в `DATABASE_URL` падает на старте (TD-023 закрыт). Контракт —
+  [`backend.md`](backend.md#readiness-us-23t-03).
+- Метрики и алерты готовы (US-23/T-04/T-05): `GET /api/metrics` закрыт
+  токеном и nginx (scrape только из внутренней сети); контур алертов —
+  `deploy/alerts.sh` по cron на хосте VDS (БД, worker/outbox, MAX 401/403,
+  диск, бэкап/восстановление, аудит): MAX через outbox `alert.raised`
+  (при мёртвой БД/worker — напрямую) и Telegram разработчика, cooldown 6 ч,
+  «✅ Восстановлено», метрики `alerts.prom`. Runbook —
+  [`alerts-runbook.md`](alerts-runbook.md), журнал инцидентов —
+  [`incidents.md`](incidents.md). Установка на VDS (токен метрик, Telegram-бот,
+  cron, тестовый алерт) — остаток T-05.
 
 ## Структура репозитория
 
@@ -103,7 +113,7 @@ User Stories и правила декомпозиции. Декомпозици�
 | `apps/api/` | Node-сервер и тесты (`apps/api/test/`) |
 | `apps/admin/`, `apps/worker/` | Мини-приложение (позже) и процесс worker'а outbox |
 | `packages/` | Домен и PostgreSQL (`packages/core`), клиент и доставка MAX (`packages/max`), миграции |
-| `deploy/` | nginx-конфиг, выдача и продление TLS (Let's Encrypt) |
+| `deploy/` | nginx-конфиг, TLS (Let's Encrypt), бэкап/восстановление, контур алертов |
 | `tools/` | Генераторы изображений, каталога, фавиконов и регресс-тесты |
 | `docs/` | Документация; закрыта от веба |
 | `certs/`, `.env` | Локальные секреты и CA; в git не попадают |

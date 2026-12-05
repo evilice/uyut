@@ -45,3 +45,4 @@ jobs:
       - run: npm run test:db
       - run: npm run test:backup
       - run: npm run test:restore
+      - run: npm run test:alerts

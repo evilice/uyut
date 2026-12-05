@@ -127,9 +127,87 @@ export function renderRequestStatusChanged(request, payload = {}) {
   return fitText(`<b>Заявка № ${esc(request?.number)}</b>\nСтатус: ${esc(label)}`);
 }
 
-// Алерты эксплуатации (US-23): только технический код и уровень.
+// Алерты эксплуатации (US-23/T-05): код, уровень и действие. Каталог кодов —
+// единственный источник текстов: worker (outbox alert.raised) и cron-скрипт
+// deploy/alerts.sh (прямые отправки) рендерят одно и то же. Значения каталога —
+// технические константы без ПДн; код и уровень экранируются как пользовательские.
+// Подробный разбор каждого кода — docs/alerts-runbook.md.
+export const ALERT_TEXTS = Object.freeze({
+  app_unavailable: Object.freeze({
+    summary: 'Приложение не отвечает — форма заявок недоступна.',
+    action: 'docker compose ps app; docker compose logs --tail=50 app; перезапуск app.',
+  }),
+  db_unavailable: Object.freeze({
+    summary: 'БД недоступна — заявки не сохраняются.',
+    action: 'docker compose ps db; docker compose logs --tail=50 db; место на диске.',
+  }),
+  worker_stopped: Object.freeze({
+    summary: 'Worker не пишет heartbeat — доставка в MAX остановлена.',
+    action: 'docker compose ps worker; docker compose logs --tail=50 worker; перезапуск worker.',
+  }),
+  outbox_lag: Object.freeze({
+    summary: 'Очередь outbox отстаёт — уведомления задерживаются.',
+    action: 'worker:stats; ошибки MAX в логах worker; сеть до MAX.',
+  }),
+  outbox_dead: Object.freeze({
+    summary: 'В dead-letter есть события — доставка не удалась после всех попыток.',
+    action: 'worker:stats; разобрать last_error; worker:retry после исправления.',
+  }),
+  max_auth: Object.freeze({
+    summary: 'MAX отвечает 401/403 — токен бота или права в чате сломаны.',
+    action: 'max:check; обновить MAX_BOT_TOKEN/MAX_CHAT_ID; алерты идут в Telegram.',
+  }),
+  disk_full: Object.freeze({
+    summary: 'Диск заполняется — записи БД и бэкапы под угрозой.',
+    action: 'df -h; docker system df; старые бэкапы и логи; том PostgreSQL.',
+  }),
+  backup_failed: Object.freeze({
+    summary: 'Последний бэкап завершился ошибкой.',
+    action: 'cat last-status.json; /var/log/uyut-backup.log; запустить backup.sh вручную.',
+  }),
+  backup_old: Object.freeze({
+    summary: 'Успешный бэкап старше суточного RPO — данные не защищены.',
+    action: 'cron uyut-backup; диск; запустить backup.sh вручную.',
+  }),
+  restore_failed: Object.freeze({
+    summary: 'Restore-test упал — бэкап не считается рабочим.',
+    action: 'cat last-restore.json; /var/log/uyut-restore.log; restore-runbook.md.',
+  }),
+  restore_old: Object.freeze({
+    summary: 'Проверка восстановления не выполнялась больше недели.',
+    action: 'cron uyut-restore; запустить restore.sh вручную.',
+  }),
+  audit_write_errors: Object.freeze({
+    summary: 'Ошибки записи аудита — заявки могли не сохраниться.',
+    action: 'логи app (код ошибки); БД и диск; 5xx формы.',
+  }),
+});
+
+const ALERT_RUNBOOK = 'Runbook: docs/alerts-runbook.md (VDS: /srv/uyut/docs/alerts-runbook.md)';
+
 export function renderAlertRaised(payload = {}) {
+  const code = String(payload.code ?? '');
+  const known = Object.hasOwn(ALERT_TEXTS, code) ? ALERT_TEXTS[code] : null;
   return fitText(
-    `<b>⚠️ Алерт: ${esc(payload.code)}</b>\nУровень: ${esc(payload.severity)}`,
+    [
+      `<b>⚠️ Алерт: ${esc(code)}</b>`,
+      `Уровень: ${esc(payload.severity)}`,
+      known ? known.summary : 'Технический алерт эксплуатации.',
+      `Проверить: ${known ? known.action : 'см. runbook'}`,
+      ALERT_RUNBOOK,
+    ].join('\n'),
+  );
+}
+
+// Восстановление после алерта: cron-скрипт шлёт напрямую (в outbox у
+// alert.raised только warning/critical, информационного уровня нет).
+export function renderAlertResolved(payload = {}) {
+  const code = String(payload.code ?? '');
+  return fitText(
+    [
+      `<b>✅ Восстановлено: ${esc(code)}</b>`,
+      'Проблема больше не наблюдается.',
+      ALERT_RUNBOOK,
+    ].join('\n'),
   );
 }
