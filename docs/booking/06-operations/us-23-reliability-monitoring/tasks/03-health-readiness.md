@@ -93,4 +93,6 @@
 - Проверка webhook-подписки (`active`, `checked_at`) — после US-06/T-04, R2.
 - Экспорт метрик health/ready (время ответа, частота) — US-23/T-04;
   счётчики уже доступны через `handler.stats`.
+- Ограничение публичного `/api/ready` (nginx allow-list/limit_req) —
+  TD-033, вместе с US-23/T-04/T-05.
 - Ручной `curl` health/ready на VDS — при выкате R1.
