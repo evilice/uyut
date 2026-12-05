@@ -131,7 +131,11 @@ Webhook-алерты (подписка MAX, возраст update) добавл�
    `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
 3. **MAX.** `MAX_BOT_TOKEN`/`MAX_CHAT_ID` уже заданы для worker'а; бот должен
    оставаться администратором рабочей группы (`npm run max:check`).
-4. **Cron алертов:**
+4. **Каталог бэкапов.** Убедиться, что `BACKUP_DIR` в `.env` указывает на
+   каталог бэкапов VDS (`/mnt/backups/uyut`): без него скрипт ищет
+   `backup.prom`/`restore.prom` в `./backups` и поднимет ложные
+   `backup_old`/`restore_old`.
+5. **Cron алертов:**
 
    ```cron
    # /etc/cron.d/uyut-alerts
@@ -142,7 +146,7 @@ Webhook-алерты (подписка MAX, возраст update) добавл�
 
    Права `644 root`, служба cron active. Каталог состояния
    `/var/lib/uyut-alerts` скрипт создаёт сам (`700`).
-5. **Тестовый алерт** (в тестовый чат, не в рабочую группу):
+6. **Тестовый алерт** (в тестовый чат, не в рабочую группу):
 
    ```bash
    cd /srv/uyut
@@ -157,7 +161,7 @@ Webhook-алерты (подписка MAX, возраст update) добавл�
    рабочую группу), состояние и счётчики не меняет. Убедиться, что сообщения
    пришли, текст содержит код, суть, действие и ссылку на runbook, а токенов
    и chat id в тексте нет.
-6. **Проверка боевого прогона:** дождаться cron (≤ 5 мин), затем
+7. **Проверка боевого прогона:** дождаться cron (≤ 5 мин), затем
    `cat /var/lib/uyut-alerts/alerts.prom` — `uyut_alerts_last_run_success 1`,
    `uyut_alerts_scrape_ok 1`, `uyut_alerts_firing 0` (если инцидентов нет);
    `tail /var/log/uyut-alerts.log` — `alerts: run ok …`.
