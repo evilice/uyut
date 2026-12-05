@@ -39,8 +39,8 @@ User Stories и правила декомпозиции. Декомпозици�
   доступен только nginx, API отвечает JSON, служебные файлы отдают `404`.
 - GitHub Actions (`.github/workflows/ci.yml`) на push в `main` и pull request
   запускает `npm test`, `npm run test:db` на свежем `postgres:16-alpine` с
-  отдельной тестовой БД и `npm run test:backup` (временный PostgreSQL в
-  Docker).
+  отдельной тестовой БД, `npm run test:backup` и `npm run test:restore`
+  (временный PostgreSQL в Docker).
 - TLS-конфигурация проверена 2026-12-01 с временным сертификатом:
   `http → https`, `www → apex`, HTTP/2, ACME-челлендж, API по TLS.
 - MAX проверен локально с реальным токеном (`max:check`, 2026-11-29): бот
@@ -66,7 +66,12 @@ User Stories и правила декомпозиции. Декомпозици�
   `600`, проверяет архив через `pg_restore --list`, требует отдельный диск от
   проекта и данных PostgreSQL (иначе запуск падает), хранит 30 дней и пишет
   метаданные и Prometheus-метрику `backup.prom`. Запуск — cron, параллельные запуски
-  блокируются. Проверенное восстановление и runbook — US-23/T-02.
+  блокируются. Проверенное восстановление готово (US-23/T-02, кодовая часть):
+  `deploy/restore.sh` сверяет sha256 и возраст бэкапа, восстанавливает во
+  временную БД, прогоняет smoke без ПДн в отчёте и удаляет временную БД;
+  журнал — `restore-history.jsonl`, runbook —
+  [`restore-runbook.md`](restore-runbook.md). Осталась установка cron бэкапа
+  и еженедельного restore-test на VDS.
 - Worker outbox готов (`packages/core/src/services/outbox-worker.js`, процесс
   `apps/worker`): аренда через `SKIP LOCKED`, повторы с backoff, dead-letter,
   ручной повтор и метрики очереди. Доставка в MAX подключена (US-05/T-04):

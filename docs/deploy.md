@@ -17,9 +17,12 @@
 | `deploy/init-letsencrypt.sh` | Первичная выдача сертификата Let's Encrypt и запуск HTTPS |
 | `deploy/renew-cert.sh` | Продление сертификата и reload nginx (по cron) |
 | `deploy/backup.sh` | Ежедневный `pg_dump`, шифрование, retention и метаданные (US-23/T-01) |
+| `deploy/restore.sh` | Проверенное восстановление во временную БД, smoke и отчёт (US-23/T-02) |
 | `deploy/test/backup.test.js` | Integration-проверка бэкапа (`npm run test:backup`) |
+| `deploy/test/restore.test.js` | Integration-проверка восстановления (`npm run test:restore`) |
+| `docs/restore-runbook.md` | Runbook восстановления для `owner`: проверки, ошибки, полное восстановление |
 | `.env.example` | Образец конфигурации |
-| `.github/workflows/ci.yml` | CI: `npm test`, `npm run test:db` и `npm run test:backup` на `postgres:16-alpine` |
+| `.github/workflows/ci.yml` | CI: `npm test`, `npm run test:db`, `npm run test:backup` и `npm run test:restore` на `postgres:16-alpine` |
 | `certs/russian_trusted.pem` | CA Минцифры; в git не попадает |
 | `deploy/letsencrypt/`, `deploy/certbot-www/` | Сертификаты и ACME-челленджи; в git не попадают |
 
@@ -189,7 +192,7 @@ TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run tes
    # /etc/cron.d/uyut-backup
    SHELL=/bin/bash
    PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-   17 3 * * * root cd /opt/uyut && BACKUP_DIR=/mnt/backups/uyut BACKUP_ENCRYPTION_KEY_FILE=/etc/uyut/backup.key ./deploy/backup.sh >>/var/log/uyut-backup.log 2>&1
+   17 3 * * * root cd /srv/uyut && BACKUP_DIR=/mnt/backups/uyut BACKUP_ENCRYPTION_KEY_FILE=/etc/uyut/backup.key ./deploy/backup.sh >>/var/log/uyut-backup.log 2>&1
    ```
 
    `BACKUP_RETENTION_DAYS` (по умолчанию `30`) задаёт срок хранения. Для
@@ -199,7 +202,7 @@ TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run tes
 3. Первый запуск и проверка:
 
    ```bash
-   cd /opt/uyut
+   cd /srv/uyut
    sudo BACKUP_DIR=/mnt/backups/uyut \
      BACKUP_ENCRYPTION_KEY_FILE=/etc/uyut/backup.key ./deploy/backup.sh
    sudo ls -l /mnt/backups/uyut
@@ -251,8 +254,26 @@ textfile collector задайте `BACKUP_METRICS_FILE` вне каталога 
 
 ### Расшифровка и восстановление
 
-Перед расшифровкой сверьте sha256 с метаданными: это ловит повреждение файла
-при копировании/хранении. Полное восстановление и smoke — US-23/T-02.
+Штатный путь — `deploy/restore.sh`: он сверяет sha256 с метаданными и возраст
+бэкапа (≤ 24 ч), расшифровывает архив, восстанавливает его во **временную** БД
+внутри контейнера `db`, прогоняет smoke (миграции, заявки, история, аудит,
+outbox) и удаляет временную БД и расшифрованный файл. Прод-БД не затрагивается;
+в отчёте только счётчики, без ПДн.
+
+```bash
+cd /srv/uyut
+sudo BACKUP_DIR=/mnt/backups/uyut \
+  BACKUP_ENCRYPTION_KEY_FILE=/etc/uyut/backup.key ./deploy/restore.sh
+# конкретный файл — первым аргументом; бэкап старше 24 ч — RESTORE_MAX_AGE_HOURS=0
+```
+
+Результат: `last-restore.json` (отчёт), `restore-history.jsonl` (журнал всех
+запусков), `restore.prom` (метрика для US-23/T-04). Ошибка восстановления —
+блокирующий инцидент: ненулевой код, `status: failed`, разбор по
+[runbook](restore-runbook.md#5-ошибки-и-действия).
+
+Ручная расшифровка (если скрипт недоступен) — сначала сверить sha256 с
+метаданными: это ловит повреждение файла при копировании/хранении.
 
 ```bash
 sha256sum /mnt/backups/uyut/uyut-....dump.enc   # сравнить с .dump.enc.json
@@ -263,9 +284,29 @@ openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
 
 Параметры шифрования (`aes-256-cbc`, `-pbkdf2`, `-iter 200000`) должны
 совпадать с `deploy/backup.sh`. CBC без MAC — осознанный компромисс T-01:
-sha256 и `pg_restore --list` ловят повреждение, но не подмену (TD-029). Не
-восстанавливать поверх прод-БД без runbook: сначала проверка на временной
-локальной БД.
+sha256 и `pg_restore --list` ловят повреждение, но не подмену (TD-029).
+Расшифрованный дамп содержит ПДн: права `600`, не копировать с VDS, удалить
+после проверки. Полное восстановление прод-БД — только по
+[runbook](restore-runbook.md#4-полное-восстановление-прод-бд-крайняя-мера):
+сначала проверка на временной БД.
+
+### Еженедельный restore-test
+
+Бэкап без проверки восстановления не считается рабочим. `restore.sh`
+запускается еженедельно по cron и пишет журнал:
+
+```cron
+# /etc/cron.d/uyut-restore
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+30 4 * * 1 root cd /srv/uyut && BACKUP_DIR=/mnt/backups/uyut BACKUP_ENCRYPTION_KEY_FILE=/etc/uyut/backup.key ./deploy/restore.sh >>/var/log/uyut-restore.log 2>&1
+```
+
+Норма: `last-restore.json` — `ok`, `backup_age_seconds` ≤ 86400,
+`duration_seconds` ≤ 14400 (`rto_ok: 1`), `restore_db_dropped: 1`. Плановые
+проверки и действия при отклонениях — в [runbook](restore-runbook.md).
+Установка cron на VDS и первый плановый запуск фиксируются в журнале
+владельца (дата, результат, код выхода).
 
 ### Проверки
 
@@ -282,6 +323,12 @@ sha256 и `pg_restore --list` ловят повреждение, но не по�
 - manual: первый запуск, повторный запуск, остановленный `db` (ошибка видна,
   код ненулевой), старый файл в каталоге (удаляется retention), установка и
   первый плановый запуск cron на VDS с записью результата в runbook T-02.
+- integration: `npm run test:restore` — настоящие миграции и сид во временном
+  PostgreSQL, `backup.sh` → `restore.sh`, smoke и отчёт, удаление временной БД
+  и расшифрованного дампа, повреждённый архив (`sha_mismatch`), неверный ключ,
+  старый бэкап (`stale_backup` и `RESTORE_MAX_AGE_HOURS=0`), отсутствие
+  метаданных, пустой каталог, lock (`75`), остановленная БД, отсутствие ПДн и
+  секретов в выводе. CI запускает шаг после `test:backup`.
 - security: права `700/600`; ключ не в git; ключа, пароля и `DATABASE_URL` нет
   в выводе; во время запуска `ps -eo args | grep -E 'pg_dump|openssl'` не
   содержит ключа/пароля (host-`ps`, manual на VDS); при слабом/многострочном

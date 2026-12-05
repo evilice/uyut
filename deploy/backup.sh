@@ -14,7 +14,7 @@
 #     backup.prom (Prometheus textfile для US-23/T-04).
 #
 # Запуск по cron (см. docs/deploy.md):
-#   17 3 * * * root cd /opt/uyut && \
+#   17 3 * * * root cd /srv/uyut && \
 #     BACKUP_DIR=/mnt/backups/uyut \
 #     BACKUP_ENCRYPTION_KEY_FILE=/etc/uyut/backup.key \
 #     ./deploy/backup.sh >>/var/log/uyut-backup.log 2>&1
