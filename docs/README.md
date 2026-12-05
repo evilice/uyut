@@ -94,11 +94,12 @@ User Stories и правила декомпозиции. Декомпозици�
   токеном и nginx (scrape только из внутренней сети); контур алертов —
   `deploy/alerts.sh` по cron на хосте VDS (БД, worker/outbox, MAX 401/403,
   диск, бэкап/восстановление, аудит): MAX через outbox `alert.raised`
-  (при мёртвой БД/worker — напрямую) и Telegram разработчика, cooldown 6 ч,
-  «✅ Восстановлено», метрики `alerts.prom`. Runbook —
+  (при мёртвой БД/worker — напрямую), cooldown 6 ч, «✅ Восстановлено»,
+  метрики `alerts.prom`. Фактическая конфигурация R1 — только MAX
+  (Telegram поддержан, но не подключён; риск TD-037). Runbook —
   [`alerts-runbook.md`](alerts-runbook.md), журнал инцидентов —
-  [`incidents.md`](incidents.md). Установка на VDS (токен метрик, Telegram-бот,
-  cron, тестовый алерт) — остаток T-05.
+  [`incidents.md`](incidents.md). На VDS выкачено, cron работает; остаток
+  T-05 — тестовый алерт и запись в журнал выката.
 
 ## Структура репозитория
 

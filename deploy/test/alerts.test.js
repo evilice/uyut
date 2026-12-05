@@ -615,6 +615,34 @@ test('алерты: enqueue не удался — прямой MAX как fallba
   assert.ok(h.curlCalls().some((c) => c.includes('platform-api2.max.ru')));
 });
 
+test('алерты: прямые отправки используют CA-бандл (системный + Минцифры)', { skip: skipReason() }, (t) => {
+  const h = setup(t, { metrics: metricsText({ dbOk: 0 }) });
+  const result = h.runAlerts();
+  assert.equal(result.status, 0, result.stderr);
+  // MAX API использует CA Минцифры: хостовый curl без бандла даёт TLS-отказ
+  // (status=000, найдено ручным smoke на VDS 2026-12-05).
+  const bundle = path.join(h.stateDir, '.ca-bundle.pem');
+  assert.ok(h.calls().includes(`--cacert ${bundle}`), 'curl вызван с --cacert бандла');
+  assert.ok(fs.existsSync(bundle), 'бандл собран');
+  assert.equal(fs.statSync(bundle).mode & 0o777, 0o600, 'бандл доступен только owner');
+  const content = fs.readFileSync(bundle, 'utf8');
+  const russianCa = path.join(ROOT, 'certs/russian_trusted.pem');
+  if (fs.existsSync(russianCa)) {
+    assert.ok(
+      content.includes(fs.readFileSync(russianCa, 'utf8').trim()),
+      'CA Минцифры включён в бандл',
+    );
+  }
+  const systemCa = '/etc/ssl/certs/ca-certificates.crt';
+  if (fs.existsSync(systemCa)) {
+    assert.ok(
+      content.includes(fs.readFileSync(systemCa, 'utf8').trim()),
+      'системные CA включены в бандл (иначе TLS Telegram сломается)',
+    );
+  }
+  assert.match(result.stdout, /channel=max_direct result=ok/);
+});
+
 test('алерты: конфигурация — fail-closed по токену, каналам и порогам', { skip: skipReason() }, (t) => {
   const h = setup(t);
   const cases = [

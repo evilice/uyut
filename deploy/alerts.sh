@@ -511,6 +511,30 @@ fi
 
 # --- Текст и каналы ----------------------------------------------------------
 
+# MAX API (platform-api2.max.ru) использует CA Минцифры — как и app/worker
+# через NODE_EXTRA_CA_CERTS. Хостовый curl системному хранилищу его не
+# доверяет: без бандла прямые отправки падают на TLS (status=000). Бандл
+# собирается каждый прогон: системные CA + certs/russian_trusted.pem.
+CURL_CA_ARGS=()
+CA_BUNDLE="$STATE_DIR/.ca-bundle.pem"
+SYSTEM_CA=/etc/ssl/certs/ca-certificates.crt
+RUSSIAN_CA="$PROJECT_ROOT/certs/russian_trusted.pem"
+if [ -f "$SYSTEM_CA" ] || [ -f "$RUSSIAN_CA" ]; then
+  if [ -f "$SYSTEM_CA" ]; then
+    cat "$SYSTEM_CA" > "$CA_BUNDLE"
+  else
+    : > "$CA_BUNDLE"
+  fi
+  if [ -f "$RUSSIAN_CA" ]; then
+    cat "$RUSSIAN_CA" >> "$CA_BUNDLE"
+  fi
+  chmod 600 "$CA_BUNDLE"
+  CURL_CA_ARGS=(--cacert "$CA_BUNDLE")
+fi
+if [ "$MAX_CONFIGURED" = "1" ] && [ ! -f "$RUSSIAN_CA" ]; then
+  echo "alerts: ВНИМАНИЕ: нет $RUSSIAN_CA (CA Минцифры); прямые отправки MAX могут падать на TLS." >&2
+fi
+
 # Единый каталог текстов с worker: рендер packages/max в контейнере app.
 # Контейнер недоступен — сокращённый текст с кодом и ссылкой на runbook.
 render_text() { # kind(alert|resolved) code severity
@@ -539,7 +563,7 @@ send_telegram() { # text
     'header = "Content-Type: application/json"' \
     "url = \"https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage\"" \
     "data = \"$(curl_config_escape "$body")\"" \
-    | curl -sS --max-time 15 -o "$tmp" -w '%{http_code}' --config - 2>/dev/null)" || status="000"
+    | curl -sS --max-time 15 "${CURL_CA_ARGS[@]}" -o "$tmp" -w '%{http_code}' --config - 2>/dev/null)" || status="000"
   local ok=1
   if [ "$status" != "200" ] || ! grep -q '"ok"[[:space:]]*:[[:space:]]*true' "$tmp" 2>/dev/null; then
     ok=0
@@ -562,7 +586,7 @@ send_max_direct() { # text
     "header = \"Authorization: ${MAX_BOT_TOKEN}\"" \
     "url = \"https://platform-api2.max.ru/messages?chat_id=${MAX_CHAT_ID}&disable_link_preview=true\"" \
     "data = \"$(curl_config_escape "$body")\"" \
-    | curl -sS --max-time 15 -o "$tmp" -w '%{http_code}' --config - 2>/dev/null)" || status="000"
+    | curl -sS --max-time 15 "${CURL_CA_ARGS[@]}" -o "$tmp" -w '%{http_code}' --config - 2>/dev/null)" || status="000"
   local ok=1
   # MAX: 200 с success:false — логический отказ (как в packages/max/src/client.js).
   if [ "$status" != "200" ] \

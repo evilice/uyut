@@ -895,7 +895,10 @@ healthcheck): проверяет **только БД и свежесть heartbe
   чужие firing-состояния.
 - Метрики контура — `ALERT_STATE_DIR/alerts.prom`: доставленные/подавленные/
   ошибки по каналам, firing, свежесть scrape. ПДн и секретов нет; токены
-  передаются через stdin (curl `--config -`, scrape), не в argv.
+  передаются через stdin (curl `--config -`, scrape), не в argv. Прямые
+  отправки в MAX с хоста используют CA-бандл (системные CA +
+  `certs/russian_trusted.pem`, CA Минцифры — как `NODE_EXTRA_CA_CERTS`
+  у app/worker); без него TLS к `platform-api2.max.ru` не проходит.
 - Публичный `/api/ready` ограничен `limit_req` на nginx (TD-033): контур
   алертов внутренний, снаружи endpoint мониторингом не используется.
 
