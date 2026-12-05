@@ -4,7 +4,9 @@ import http from 'node:http';
 import { loadConfig } from './config.js';
 import { createMaxClient } from '../../packages/max/src/client.js';
 import { closePool, createPool } from '../../packages/core/src/db/pool.js';
+import { readMigrations } from '../../packages/core/src/db/migrate.js';
 import { createRequest } from '../../packages/core/src/services/requests.js';
+import { getReadiness, createCachedReadiness } from '../../packages/core/src/services/readiness.js';
 import { createHandler } from './app.js';
 
 let config;
@@ -18,16 +20,38 @@ try {
 // Пул ленивый: недоступная БД не роняет процесс, а даёт 503 на заявке.
 let pool;
 let saveRequest;
+let readiness;
 if (config.databaseUrl) {
   pool = createPool({
     connectionString: config.databaseUrl,
     onError: (error) => console.error(`db.pool code=${error.code || error.name}`),
   });
   saveRequest = (input, options) => createRequest(input, { pool, ...options });
+
+  // Readiness сравнивает схему БД с миграциями образа. Каталог миграций —
+  // часть образа; если он недоступен, сравнение пропускается (не блокер).
+  let expectedMigrationVersion = null;
+  try {
+    const migrations = await readMigrations();
+    if (migrations.length > 0) {
+      expectedMigrationVersion = Math.max(...migrations.map((m) => Number(m.version)));
+    }
+  } catch {
+    expectedMigrationVersion = null;
+  }
+  // Публичный /api/ready кэшируется на 5 с: флуд GET не бьёт в БД чаще.
+  readiness = createCachedReadiness(() =>
+    getReadiness(pool, {
+      heartbeatMaxAgeMs: config.readyHeartbeatMaxAgeMs,
+      outboxMaxPending: config.readyOutboxMaxPending,
+      outboxMaxLagSec: config.readyOutboxMaxLagSec,
+      expectedMigrationVersion,
+    }),
+  );
 }
 
 const maxClient = createMaxClient(config);
-const handler = createHandler({ config, maxClient, createRequest: saveRequest });
+const handler = createHandler({ config, maxClient, createRequest: saveRequest, readiness });
 const server = http.createServer(handler);
 
 server.listen(config.port, config.host, () => {

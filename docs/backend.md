@@ -101,6 +101,7 @@ docker compose run --rm --no-deps app node packages/core/src/db/cli.js migrate
 |---|---|---|
 | `/api/feedback` | `POST` | Приём заявки; другой метод → `405` + `Allow: POST` |
 | `/api/health` | `GET`, `HEAD` | JSON health-check; другой метод → `405` + `Allow: GET, HEAD` |
+| `/api/ready` | `GET`, `HEAD` | Readiness: БД, миграции, worker, outbox; `failing` → `503` |
 | `/api/*` (остальное) | любой | `404` JSON |
 | Не-API | `GET`, `HEAD` | Статика |
 | Не-API | остальные | `405`, файл не отдаётся |
@@ -719,7 +720,64 @@ const { request, changed, event } = await transitionRequest(id, to, {
 Health не пингует MAX и не раскрывает токен/chat id. `activeRequests`
 считает только `/api/feedback`: статика и health не мешают drain. API больше
 не отправляет в MAX, поэтому `queueDepth` здесь всегда 0; реальная очередь —
-outbox worker'а (метрики US-23). Проверка БД в readiness — US-23/T-03.
+outbox worker'а (метрики US-23).
+
+### Readiness (US-23/T-03)
+
+`GET /api/ready` — что именно сломалось: БД, миграции, worker или очередь.
+`ok`/`degraded` → `200`, `failing` → `503`. Другой метод → `405` +
+`Allow: GET, HEAD`.
+
+```json
+{
+  "status": "ok",
+  "checks": {
+    "db": { "status": "ok" },
+    "migrations": { "status": "ok", "applied": 8 },
+    "worker": { "status": "ok", "ageSec": 12 },
+    "outbox": { "status": "ok", "pending": 0, "failed": 0, "dead": 0, "oldestPendingAgeSec": 0 }
+  },
+  "durationMs": 4
+}
+```
+
+Проверки и коды:
+
+| Проверка | Код | Статус | Смысл |
+|---|---|---|---|
+| БД | `db_not_configured` | failing | `DATABASE_URL` не задан |
+| БД | `db_unavailable` | failing | соединение не удалось; остальные проверки не выполняются |
+| Миграции | `migrations_missing` | failing | нет `schema_migrations` или она пуста |
+| Миграции | `migrations_pending` | degraded | схема старше миграций образа (`applied` < `expected`) |
+| Worker | `worker_no_heartbeat` | failing | worker ни разу не писал heartbeat |
+| Worker | `worker_heartbeat_stale` | failing | heartbeat старше `READY_HEARTBEAT_MAX_AGE_MS` (90 с) |
+| Worker | `worker_monitoring_disabled` | ok | `READY_HEARTBEAT_MAX_AGE_MS=0` — проверка отключена |
+| Outbox | `outbox_overflow` | failing | `pending + failed` > `READY_OUTBOX_MAX_PENDING` (1000) |
+| Outbox | `outbox_lag` | degraded | старейшее неотправленное старше `READY_OUTBOX_MAX_LAG_SEC` (900 с) |
+| Любая | `ready_failed` | failing | непредвиденный сбой проверки (в лог — только класс ошибки) |
+
+**Отсутствие событий в outbox — не сбой**: пустая очередь даёт `ok`.
+Dead-letter отслеживается метриками/алертами US-23/T-04/T-05, а не readiness.
+
+Heartbeat: worker каждые `OUTBOX_HEARTBEAT_MS` (30 с) обновляет
+`worker_heartbeats.last_seen_at` в БД (upsert с `GREATEST` — рассинхрон часов
+не отбрасывает свежесть назад). `OUTBOX_HEARTBEAT_MS=0` отключает запись
+heartbeat; чтобы при этом readiness не падал на отсутствии свежести, задайте
+`READY_HEARTBEAT_MAX_AGE_MS=0` (проверка worker пропускается,
+`worker_monitoring_disabled`). CLI `health` при `OUTBOX_HEARTBEAT_MS=0`
+пропускает проверку сам.
+
+Отдельный health worker'а — `node apps/worker/cli.js health` (docker
+healthcheck): проверяет **только БД и свежесть heartbeat** — переполнение
+очереди и миграции не отказ worker'а. `failing` → код 1, `degraded` → код 0
+(процесс жив).
+
+Публичный `/api/ready` кэшируется на 5 с: повторные GET в пределах TTL не
+ходят в БД (`durationMs` при кэш-попадении — время отдачи кэша).
+
+Ответ не содержит секретов, SQL, стеков и ПДн: только технические коды и
+счётчики. Счётчики частоты health/ready и длительность проверок доступны
+через `handler.stats` — экспорт в метрики US-23/T-04.
 
 - `SIGUSR2` — drain: новые заявки получают `503`, статика работает, очередь
   MAX отклоняется.
@@ -740,7 +798,10 @@ outbox worker'а (метрики US-23). Проверка БД в readiness — 
 | `HOST` | `127.0.0.1` | — | Bind; в Docker `0.0.0.0` |
 | `SITE_ORIGIN` | — | URL | Разрешённый Origin; в production обязателен `https` |
 | `PUBLIC_DIR` | `process.cwd()` (локально задаётся `apps/web`) | — | Корень статики |
-| `DATABASE_URL` | — | postgres URL | Рабочая БД; без неё приём заявок отвечает `503` |
+| `DATABASE_URL` | — | postgres URL | Рабочая БД; без неё приём заявок отвечает `503`; опечатка падает на старте (TD-023) |
+| `READY_HEARTBEAT_MAX_AGE_MS` | `90000` | 0–3600000 | Порог свежести heartbeat worker в `/api/ready`; 0 — проверка отключена |
+| `READY_OUTBOX_MAX_PENDING` | `1000` | 1–1000000 | Порог переполнения очереди в `/api/ready` |
+| `READY_OUTBOX_MAX_LAG_SEC` | `900` | 1–86400 | Порог lag старейшего неотправленного события |
 | `NODE_ENV` | `development` | — | `production` включает строгий Origin |
 | `MAX_BOT_TOKEN` | — | непустой, без `\r`/`\n` | Токен бота |
 | `MAX_CHAT_ID` | — | int64 строкой | ID канала/чата |

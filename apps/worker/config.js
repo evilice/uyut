@@ -1,6 +1,7 @@
 // Конфигурация worker'а из env. Секреты не логируются: DATABASE_URL и
 // MAX_* живут только в окружении.
 import { loadMaxConfig } from '../../packages/max/src/config.js';
+import { validateDatabaseUrl } from '../../packages/core/src/db/pool.js';
 
 function readInt(env, name, fallback, min, max) {
   const value = Number(env[name] ?? fallback);
@@ -22,6 +23,8 @@ export function loadWorkerConfig(env = process.env, { includeMax = true } = {}) 
       'DATABASE_URL обязателен для worker. В Docker он задаётся compose, локально — .env.',
     );
   }
+  // TD-023: опечатка в строке подключения падает на старте, без раскрытия значения.
+  validateDatabaseUrl(databaseUrl);
 
   const maxAttempts = readInt(env, 'OUTBOX_MAX_ATTEMPTS', 8, 1, 100);
   const retryBaseMs = readInt(env, 'OUTBOX_RETRY_BASE_MS', 1000, 1);

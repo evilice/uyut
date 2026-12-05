@@ -82,6 +82,13 @@ User Stories и правила декомпозиции. Декомпозици�
   событий — `pruneSentOutboxEvents` с dry-run по `sent_at` (US-05/T-06,
   политика — US-24/T-02). Для запуска нужны `DATABASE_URL`, `MAX_BOT_TOKEN` и
   `MAX_CHAT_ID`.
+- Health/readiness готовы (US-23/T-03): `GET /api/health` — liveness без
+  изменений; `GET /api/ready` проверяет БД, миграции, свежесть heartbeat
+  worker'а и переполнение/lag outbox (`ok/degraded/failing`, `failing` → 503,
+  пустая очередь — норма). Worker пишет heartbeat в `worker_heartbeats`
+  каждые 30 с; отдельный health — `node apps/worker/cli.js health`
+  (healthcheck в compose). Опечатка в `DATABASE_URL` падает на старте
+  (TD-023 закрыт). Контракт — [`backend.md`](backend.md#readiness-us-23t-03).
 
 ## Структура репозитория
 

@@ -9,6 +9,7 @@ docs
 tools
 deploy
 apps/api/test
+apps/worker/test
 packages/core/test
 packages/max/test
 packages/*/README.md

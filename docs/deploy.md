@@ -109,7 +109,8 @@ HTTPS. Если проверять через compose, валидная заяв
   запускается командой `node apps/worker/index.js`. Он стартует после healthy
   `db`, получает `DATABASE_URL`, CA и MAX-переменные из `.env`; портов наружу
   не публикует. Без `MAX_BOT_TOKEN`/`MAX_CHAT_ID` worker завершается на старте,
-  не забирая события в `dead`.
+  не забирая события в `dead`. Healthcheck — `node apps/worker/cli.js health`
+  (US-23/T-03): БД и свежесть heartbeat в таблице `worker_heartbeats`.
 - Сервис `certbot` с профилем `tools` в обычном `up` не стартует; запускается
   явно (`docker compose run --rm certbot ...`).
 - `stop_grace_period: 30s` — `app` завершает активные запросы, `worker` —
@@ -606,8 +607,14 @@ docker compose ps
 
 - `/api/health` → `maxConfigured`, `queueDepth` (в API всегда 0, очередь — в
   outbox worker), `activeRequests`, `draining`.
+- `/api/ready` (US-23/T-03) → `ok`/`degraded`/`failing` по проверкам БД,
+  миграций, heartbeat worker и outbox; `failing` → `503`. Контракт и коды —
+  в [`backend.md`](backend.md#readiness-us-23t-03). Пустая очередь — норма,
+  отсутствие событий само по себе не сбой.
+- Healthcheck `worker` — `node apps/worker/cli.js health` каждые 30 с:
+  БД + свежесть собственного heartbeat; `failing` → unhealthy.
 - Алерты: 5xx и повторяющиеся `401/403` в логах.
-- `docker compose ps` — `app` healthy, `worker` без частых restarts.
+- `docker compose ps` — `app` healthy, `worker` healthy, без частых restarts.
 - После каждого деплоя — ручное тестовое событие в канал.
 - PII в логах нет: сервер пишет только класс/код события.
 

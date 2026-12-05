@@ -165,3 +165,45 @@ test('MAX_MIN_INTERVAL_MS=100/500 → ошибка (минимум 600)', () => 
   assert.throws(() => loadConfig({ MAX_MIN_INTERVAL_MS: '100' }), /MAX_MIN_INTERVAL_MS/);
   assert.throws(() => loadConfig({ MAX_MIN_INTERVAL_MS: '500' }), /MAX_MIN_INTERVAL_MS/);
 });
+
+test('DATABASE_URL: пустой допустим, опечатка падает на старте без раскрытия значения (TD-023)', () => {
+  assert.equal(loadConfig({}).databaseUrl, '');
+  assert.equal(
+    loadConfig({ DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/uyut' }).databaseUrl,
+    'postgres://u:p@127.0.0.1:5432/uyut',
+  );
+  assert.equal(
+    loadConfig({ DATABASE_URL: 'postgresql://u:p@db:5432/uyut' }).databaseUrl,
+    'postgresql://u:p@db:5432/uyut',
+  );
+  for (const bad of [
+    'postgres://u:p@host:notaport/db',
+    'http://u:p@host/db',
+    'не url',
+    'postgres://',
+  ]) {
+    assert.throws(
+      () => loadConfig({ DATABASE_URL: bad }),
+      (err) => /DATABASE_URL/.test(err.message) && !err.message.includes(bad),
+      `ошибка старта без раскрытия значения: ${bad}`,
+    );
+  }
+});
+
+test('READY_*: значения по умолчанию и диапазоны (US-23/T-03)', () => {
+  const cfg = loadConfig({});
+  assert.equal(cfg.readyHeartbeatMaxAgeMs, 90000);
+  assert.equal(cfg.readyOutboxMaxPending, 1000);
+  assert.equal(cfg.readyOutboxMaxLagSec, 900);
+  // 0 отключает проверку свежести worker (OUTBOX_HEARTBEAT_MS=0).
+  assert.equal(loadConfig({ READY_HEARTBEAT_MAX_AGE_MS: '0' }).readyHeartbeatMaxAgeMs, 0);
+  for (const v of ['-1', '3600001', 'abc']) {
+    assert.throws(() => loadConfig({ READY_HEARTBEAT_MAX_AGE_MS: v }), /READY_HEARTBEAT_MAX_AGE_MS/);
+  }
+  for (const v of ['0', '1000001', 'abc']) {
+    assert.throws(() => loadConfig({ READY_OUTBOX_MAX_PENDING: v }), /READY_OUTBOX_MAX_PENDING/);
+  }
+  for (const v of ['0', '86401', 'abc']) {
+    assert.throws(() => loadConfig({ READY_OUTBOX_MAX_LAG_SEC: v }), /READY_OUTBOX_MAX_LAG_SEC/);
+  }
+});

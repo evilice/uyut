@@ -33,7 +33,9 @@ let publicDir;
 let main;
 let noDb;
 let limited;
+let ready;
 let mainHandler;
+let readyImpl = async () => ({ status: 'ok', checks: { db: { status: 'ok' } } });
 
 // Сохранение заявки подменяется: npm test не требует PostgreSQL.
 const calls = [];
@@ -102,11 +104,18 @@ before(async () => {
       rateLimiter: { check: () => ({ allow: false, retryAfter: 42 }) },
     }),
   );
+  ready = await startServer(
+    createHandler({
+      config: loadConfig({ PUBLIC_DIR: publicDir }),
+      logger,
+      readiness: () => readyImpl(),
+    }),
+  );
 });
 
 after(async () => {
   await Promise.all(
-    [main, noDb, limited].map(({ server }) => new Promise((resolve) => server.close(resolve))),
+    [main, noDb, limited, ready].map(({ server }) => new Promise((resolve) => server.close(resolve))),
   );
   await fs.rm(publicDir, { recursive: true, force: true });
 });
@@ -116,6 +125,7 @@ beforeEach(() => {
   maxCalls.length = 0;
   errors.length = 0;
   requestImpl = async () => ({ created: true });
+  readyImpl = async () => ({ status: 'ok', checks: { db: { status: 'ok' } } });
 });
 
 const post = (base, body, headers = {}) =>
@@ -217,6 +227,78 @@ test('неизвестные /api/* → 404 JSON', async () => {
     const res = await fetch(`${main.base}${p}`);
     assert.equal(res.status, 404);
     assert.deepEqual(await res.json(), { success: false, message: 'Не найдено.' });
+  }
+});
+
+// --- Readiness (US-23/T-03) ---
+
+test('/api/ready: ok → 200, degraded → 200, failing → 503; durationMs и no-store', async () => {
+  for (const [status, httpStatus] of [['ok', 200], ['degraded', 200], ['failing', 503]]) {
+    readyImpl = async () => ({
+      status,
+      checks: { db: { status: 'ok' }, worker: { status, code: status === 'ok' ? undefined : 'worker_heartbeat_stale' } },
+    });
+    const res = await fetch(`${ready.base}/api/ready`);
+    assert.equal(res.status, httpStatus, `status=${status}`);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    const body = await res.json();
+    assert.equal(body.status, status);
+    assert.ok(Number.isInteger(body.durationMs) && body.durationMs >= 0);
+    assert.equal(JSON.stringify(body).includes('secret'), false);
+  }
+});
+
+test('/api/ready: сбой проверки → 503 ready_failed, в лог только класс ошибки', async () => {
+  readyImpl = async () => {
+    const err = new Error('SELECT secret FROM tokens');
+    err.name = 'DatabaseError';
+    throw err;
+  };
+  const res = await fetch(`${ready.base}/api/ready`);
+  assert.equal(res.status, 503);
+  const body = await res.json();
+  assert.equal(body.status, 'failing');
+  assert.equal(body.checks.db.code, 'ready_failed');
+  assert.equal(JSON.stringify(body).includes('secret'), false);
+  assert.ok(errors.some((m) => m.includes('DatabaseError')));
+  assert.equal(errors.some((m) => m.includes('SELECT')), false);
+});
+
+test('/api/ready: без readiness (нет DATABASE_URL) → 503 db_not_configured, health жив', async () => {
+  const res = await fetch(`${noDb.base}/api/ready`);
+  assert.equal(res.status, 503);
+  const body = await res.json();
+  assert.equal(body.checks.db.code, 'db_not_configured');
+  const health = await fetch(`${noDb.base}/api/health`);
+  assert.equal(health.status, 200);
+});
+
+test('/api/ready: POST → 405 Allow GET, HEAD; HEAD → 200 без тела', async () => {
+  const post = await fetch(`${ready.base}/api/ready`, { method: 'POST' });
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.get('allow'), 'GET, HEAD');
+  const head = await fetch(`${ready.base}/api/ready`, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal((await head.text()).length, 0);
+});
+
+test('stats: частота health/ready и длительность проверок доступны для метрик', async () => {
+  const handler = createHandler({
+    config: loadConfig({ PUBLIC_DIR: publicDir }),
+    logger,
+    readiness: async () => ({ status: 'ok', checks: {} }),
+  });
+  const srv = await startServer(handler);
+  try {
+    await fetch(`${srv.base}/api/health`);
+    await fetch(`${srv.base}/api/health`);
+    await fetch(`${srv.base}/api/ready`);
+    const stats = handler.stats;
+    assert.equal(stats.healthRequests, 2);
+    assert.equal(stats.readyRequests, 1);
+    assert.ok(Number.isInteger(stats.lastReadyDurationMs));
+  } finally {
+    await new Promise((resolve) => srv.server.close(resolve));
   }
 });
 

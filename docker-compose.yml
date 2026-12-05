@@ -112,6 +112,14 @@ services:
       db:
         condition: service_healthy
     command: ["node", "apps/worker/index.js"]
+    # Health worker'а (US-23/T-03): БД + свежесть heartbeat в БД.
+    # failing → unhealthy; degraded (lag очереди) — процесс жив.
+    healthcheck:
+      test: ["CMD", "node", "apps/worker/cli.js", "health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     stop_grace_period: 30s
     restart: unless-stopped
 

@@ -1,7 +1,8 @@
-// CLI worker'а: состояние очереди и ручной повтор dead-letter.
+// CLI worker'а: состояние очереди, ручной повтор dead-letter и health.
 //
 //   node apps/worker/cli.js stats
 //   node apps/worker/cli.js retry <event-id> --actor <admin-id> --role admin|owner
+//   node apps/worker/cli.js health
 //
 // HTTP/UI появится в US-13; здесь только сервис и понятный операторский вход.
 // Секреты и ПДн не печатаются: статусы, типы событий и технические коды.
@@ -10,6 +11,7 @@ import {
   getOutboxQueueStats,
   retryDeadOutboxEvent,
 } from '../../packages/core/src/services/outbox.js';
+import { getReadiness } from '../../packages/core/src/services/readiness.js';
 import { loadWorkerConfig } from './config.js';
 
 function readFlag(args, name) {
@@ -24,8 +26,8 @@ function readFlag(args, name) {
 
 async function main(argv) {
   const [command, ...args] = argv;
-  if (command !== 'stats' && command !== 'retry') {
-    throw new Error('Команда: stats | retry <event-id> --actor <id> --role admin|owner.');
+  if (command !== 'stats' && command !== 'retry' && command !== 'health') {
+    throw new Error('Команда: stats | retry <event-id> --actor <id> --role admin|owner | health.');
   }
 
   // stats/retry работают по БД и не требуют валидных MAX-переменных.
@@ -41,6 +43,21 @@ async function main(argv) {
         maxAttempts: config.outbox.maxAttempts,
       });
       console.log(JSON.stringify(stats, null, 2));
+      return;
+    }
+
+    if (command === 'health') {
+      // Health worker'а для docker healthcheck и оператора: только БД и
+      // свежесть собственного heartbeat (миграции и очередь — не отказ
+      // worker'а). failing → код 1; degraded — процесс жив.
+      // OUTBOX_HEARTBEAT_MS=0 отключает и запись, и проверку свежести.
+      const result = await getReadiness(pool, {
+        workerOnly: true,
+        heartbeatMaxAgeMs:
+          config.outbox.heartbeatIntervalMs === 0 ? 0 : config.outbox.heartbeatIntervalMs * 3,
+      });
+      console.log(JSON.stringify(result, null, 2));
+      if (result.status === 'failing') process.exitCode = 1;
       return;
     }
 

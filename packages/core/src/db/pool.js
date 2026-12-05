@@ -17,6 +17,25 @@ const DEFAULTS = {
   connectionTimeoutMillis: 5_000,
 };
 
+// TD-023: опечатка в строке подключения должна падать на старте с понятным
+// сообщением, а не TypeError'ом на первом запросе. Значение не раскрывается.
+// Пустой хост допустим только в unix-socket форме (?host=/path).
+export function validateDatabaseUrl(value, name = 'DATABASE_URL') {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${name}: некорректный URL подключения.`);
+  }
+  if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') {
+    throw new Error(`${name}: ожидается протокол postgres:// или postgresql://.`);
+  }
+  if (!url.hostname && !url.searchParams.get('host')) {
+    throw new Error(`${name}: не указан хост подключения.`);
+  }
+  return value;
+}
+
 export function createPool({
   connectionString,
   max = DEFAULTS.max,
@@ -27,6 +46,7 @@ export function createPool({
   if (!connectionString) {
     throw new Error('Не задан connectionString для PostgreSQL (DATABASE_URL).');
   }
+  validateDatabaseUrl(connectionString);
   const pool = new Pool({
     connectionString,
     max,

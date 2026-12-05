@@ -187,8 +187,15 @@ async function readBody(req) {
   return data;
 }
 
-export function createHandler({ config, maxClient, createRequest, logger = console, now = Date.now, rateLimiter } = {}) {
-  const state = { activeRequests: 0, draining: false };
+export function createHandler({ config, maxClient, createRequest, logger = console, now = Date.now, rateLimiter, readiness } = {}) {
+  const state = {
+    activeRequests: 0,
+    draining: false,
+    // Счётчики для метрик US-23/T-04: частота health/ready и время проверок.
+    healthRequests: 0,
+    readyRequests: 0,
+    lastReadyDurationMs: null,
+  };
   const limiter =
     rateLimiter ??
     createRateLimiter({ max: config.rateLimitMax, windowMs: config.rateLimitWindowMs, now });
@@ -314,6 +321,7 @@ export function createHandler({ config, maxClient, createRequest, logger = conso
         if (req.method !== 'GET' && req.method !== 'HEAD') {
           return sendJson(res, 405, { success: false, message: MSG.method }, { Allow: 'GET, HEAD' });
         }
+        state.healthRequests += 1;
         return sendJson(res, 200, {
           status: 'ok',
           maxConfigured: config.maxConfigured,
@@ -321,6 +329,28 @@ export function createHandler({ config, maxClient, createRequest, logger = conso
           activeRequests: state.activeRequests,
           draining: state.draining,
         });
+      }
+
+      // Readiness (US-23/T-03): БД, миграции, heartbeat worker, outbox.
+      // ok/degraded → 200, failing → 503. Только технические коды и счётчики.
+      if (path === '/api/ready') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          return sendJson(res, 405, { success: false, message: MSG.method }, { Allow: 'GET, HEAD' });
+        }
+        state.readyRequests += 1;
+        const started = Date.now();
+        let result;
+        try {
+          result = typeof readiness === 'function'
+            ? await readiness()
+            : { status: 'failing', checks: { db: { status: 'failing', code: 'db_not_configured' } } };
+        } catch (err) {
+          logger.error(`ready error: ${err?.name || 'unknown'}`);
+          result = { status: 'failing', checks: { db: { status: 'failing', code: 'ready_failed' } } };
+        }
+        const durationMs = Date.now() - started;
+        state.lastReadyDurationMs = durationMs;
+        return sendJson(res, result.status === 'failing' ? 503 : 200, { ...result, durationMs });
       }
 
       if (path === '/api' || path.startsWith('/api/')) {
@@ -354,6 +384,14 @@ export function createHandler({ config, maxClient, createRequest, logger = conso
   Object.defineProperties(handler, {
     activeRequests: { get: () => state.activeRequests },
     draining: { get: () => state.draining },
+    // Для метрик US-23/T-04: частота health/ready и длительность проверок.
+    stats: {
+      get: () => ({
+        healthRequests: state.healthRequests,
+        readyRequests: state.readyRequests,
+        lastReadyDurationMs: state.lastReadyDurationMs,
+      }),
+    },
   });
   // Drain: старый процесс перестаёт принимать заявки, статика живёт.
   handler.drain = (value = true) => {

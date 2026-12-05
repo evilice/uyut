@@ -2,6 +2,7 @@
 // События и их аренда живут в БД, поэтому SIGTERM не теряет очередь.
 import { createPool, closePool } from '../../packages/core/src/db/pool.js';
 import { createOutboxWorker } from '../../packages/core/src/services/outbox-worker.js';
+import { recordWorkerHeartbeat } from '../../packages/core/src/services/heartbeat.js';
 import { loadWorkerConfig } from './config.js';
 import { createDelivery } from './delivery.js';
 
@@ -45,6 +46,11 @@ const worker = createOutboxWorker({
       `worker.heartbeat at=${at} claimed=${summary.claimed} sent=${summary.sent} ` +
         `failed=${summary.failed} dead=${summary.dead} total_sent=${totals.sent}`,
     );
+    // Heartbeat в БД читают /api/ready и worker health (US-23/T-03).
+    // Сбой записи не останавливает доставку: только код в лог, без ПДн.
+    recordWorkerHeartbeat(pool, { now: new Date(at) }).catch((error) => {
+      console.error(`worker.heartbeat write code=${error?.code || error?.name || 'unknown'}`);
+    });
   },
 });
 

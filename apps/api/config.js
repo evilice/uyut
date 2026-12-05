@@ -3,6 +3,7 @@
 // и не логируются целиком. MAX_API_BASE фиксирован в packages/max/src/client.js, в env не
 // выносится; MAX-часть общая с worker (packages/max/src/config.js).
 import { loadMaxConfig } from '../../packages/max/src/config.js';
+import { validateDatabaseUrl } from '../../packages/core/src/db/pool.js';
 
 // Целое число из env в диапазоне [min, max]; max не задан — только нижняя граница.
 function readInt(env, name, fallback, min, max) {
@@ -54,7 +55,20 @@ export function loadConfig(env = process.env) {
 
   // Без DATABASE_URL сервер отдаёт статику и health, а приём заявок
   // отвечает 503: пул не создаётся и процесс не падает на старте.
+  // Заданная строка валидируется сразу (TD-023): опечатка падает на старте,
+  // значение в сообщении не раскрывается.
   const databaseUrl = String(env.DATABASE_URL || '').trim();
+  if (databaseUrl) {
+    validateDatabaseUrl(databaseUrl);
+  }
+
+  // Пороги /api/ready (US-23/T-03): свежесть heartbeat, переполнение и lag
+  // очереди. Значения по умолчанию покрывают один worker с heartbeat 30 с.
+  // READY_HEARTBEAT_MAX_AGE_MS=0 отключает проверку свежести worker
+  // (согласуется с OUTBOX_HEARTBEAT_MS=0 у worker'а).
+  const readyHeartbeatMaxAgeMs = readInt(env, 'READY_HEARTBEAT_MAX_AGE_MS', 90000, 0, 3600000);
+  const readyOutboxMaxPending = readInt(env, 'READY_OUTBOX_MAX_PENDING', 1000, 1, 1000000);
+  const readyOutboxMaxLagSec = readInt(env, 'READY_OUTBOX_MAX_LAG_SEC', 900, 1, 86400);
 
   return {
     port,
@@ -67,5 +81,8 @@ export function loadConfig(env = process.env) {
     trustProxy,
     rateLimitMax,
     rateLimitWindowMs,
+    readyHeartbeatMaxAgeMs,
+    readyOutboxMaxPending,
+    readyOutboxMaxLagSec,
   };
 }
