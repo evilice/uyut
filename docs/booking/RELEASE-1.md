@@ -80,7 +80,7 @@ outbox, аудируется, а данные можно восстановит�
 | ☐ | `US-23/T-02` | Восстановление на временную БД, smoke, runbook | — |
 | ☑ | `US-23/T-03` | Health/readiness API, БД, worker heartbeat | Webhook-подписка — в R2 |
 | ☑ | `US-23/T-04` | Метрики outbox, очереди, MAX, диска, бэкапа | Webhook-метрики — в R2 |
-| ☑ | `US-23/T-05` | Алерты в MAX/Telegram: БД, worker, outbox lag, бэкап, диск | На VDS выкачено, cron работает; остаток — тестовый алерт и журнал выката. Каналы R1 — только MAX (TD-037); webhook-алерты — в R2 |
+| ☑ | `US-23/T-05` | Алерты в MAX/Telegram: БД, worker, outbox lag, бэкап, диск | Выкачено и проверено на VDS (журнал §11); каналы R1 — только MAX (TD-037); webhook-алерты — в R2 |
 | ☐ | `US-23/T-06` | Миграции, graceful shutdown, rollback, базовые учения | Полный набор сбоев — в R2 |
 
 ### Право и хранение
@@ -290,3 +290,30 @@ US-01/T-01
   (2026-12-06 03:17 MSK = 00:17 UTC; cron на VDS в MSK) и запись
   результата; наблюдение 24 часа
   (5xx, outbox lag, dead-letter, возраст бэкапа, диск).
+
+### 2026-12-06 — US-23/T-05: контур алертов на VDS
+
+- Выкачен `e34e950` (T-04 `8b7108e` + T-05 `97701f1` + уточнение runbook
+  `95653b5` + фикс CA-бандла `e34e950`); образ `uyut-app:95653b5`, app/worker
+  healthy. Точка отката: образ `uyut-app:9750585`. Новых миграций нет.
+- `.env` (600 root): `METRICS_TOKEN` сгенерирован на сервере,
+  `BACKUP_DIR=/mnt/backups/uyut`. nginx reload: `limit_req` на `/api/ready`
+  (TD-033 закрыт).
+- Cron `/etc/cron.d/uyut-alerts` (*/5, root) установлен пользователем и
+  проверен: в `/var/log/uyut-alerts.log` прогоны `run ok firing=0 scrape=1`
+  каждые 5 минут.
+- Smoke: `/api/health` и `/api/ready` — 200; scrape `/api/metrics` с токеном
+  изнутри compose — ok (`db_ok 1`, heartbeat 12 с, dead 0, lag 0).
+- Каналы R1 — **только MAX** (решение пользователя: Telegram нет). Риск
+  «MAX сломан — алерты не доходят» принят (TD-037), смягчение — еженедельный
+  `max:check` (alerts-runbook §6). Telegram подключается позже через `.env`
+  без правок кода.
+- Тестовый алерт: первый запуск упал `max direct send status=000` — TLS:
+  `platform-api2.max.ru` использует CA Минцифры, хостовый curl ему не
+  доверял. Исправлено CA-бандлом (системные CA + `certs/russian_trusted.pem`,
+  `--cacert`; коммит `e34e950`, ревью фикса пройдено). Повторный
+  `ALERT_SEND_TEST=backup_old` — `channel=max_direct result=ok`, сообщение
+  «🧪 ТЕСТ» в рабочей группе MAX; состояние и счётчики не тронуты
+  (проверено: `*.state` нет, counters 0, firing 0).
+- Осталось: первый плановый бэкап 2026-12-06 03:17 MSK (US-23/T-02),
+  наблюдение 24 часа; копия ключа бэкапов вне VDS у владельца (TD-028).
