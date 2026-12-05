@@ -102,6 +102,7 @@ docker compose run --rm --no-deps app node packages/core/src/db/cli.js migrate
 | `/api/feedback` | `POST` | Приём заявки; другой метод → `405` + `Allow: POST` |
 | `/api/health` | `GET`, `HEAD` | JSON health-check; другой метод → `405` + `Allow: GET, HEAD` |
 | `/api/ready` | `GET`, `HEAD` | Readiness: БД, миграции, worker, outbox; `failing` → `503` |
+| `/api/metrics` | `GET`, `HEAD` | Метрики по токену (US-23/T-04); без `METRICS_TOKEN` — `404`; снаружи закрыт nginx |
 | `/api/*` (остальное) | любой | `404` JSON |
 | Не-API | `GET`, `HEAD` | Статика |
 | Не-API | остальные | `405`, файл не отдаётся |
@@ -337,8 +338,10 @@ transaction-маркер и снимает его до возврата клие
 
 Минимальные метрики R1 — `getAuditStats(pool, { from, to })`
 (`packages/core/src/services/audit.js`): количество событий, разбивка и доля
-источников за полуинтервал `[from, to)`. Отдельная метрика ошибок записи,
-экспорт и алерты требуют US-23/T-04 и записаны в TD-015.
+источников за полуинтервал `[from, to)`. Счётчик ошибок записи
+`getAuditWriteErrors()` (`packages/core/src/db/audit.js`) и экспорт
+`uyut_audit_events`/`uyut_audit_write_errors_total` реализованы в US-23/T-04
+(TD-015); алерты — US-23/T-05.
 
 Проверки: `packages/core/test/unit/audit.test.js` (whitelist, маскирование,
 context, `input_hash`) и `packages/core/test/audit-store.test.js` (миграция,
@@ -395,8 +398,8 @@ rollback вместе с изменением, запрет update/delete, ма�
   (`packages/core/src/db/outbox.js`): кумулятивные ошибки записи по
   техническому коду без SQL и ПДн. Lag, attempts, dead-letter, возраст
   старейшего события и ошибки worker'а — `getOutboxQueueStats` и
-  `getOutboxWorkerErrors` (T-03); экспорт и алерты — US-23/T-04, расширенные
-  тесты сбоев — US-05/T-06.
+  `getOutboxWorkerErrors` (T-03); экспорт — `/api/metrics` (US-23/T-04),
+  алерты — US-23/T-05, расширенные тесты сбоев — US-05/T-06.
 - Retention outbox — `pruneSentOutboxEvents(pool, { sentBefore, dryRun,
   limit })` (`packages/core/src/services/outbox.js`): удаляет только
   `status = 'sent'` с `sent_at < sentBefore` (возраст от доставки, не от
@@ -451,8 +454,8 @@ Worker — отдельный процесс `apps/worker` с циклом и gr
 - **Метрики.** `getOutboxQueueStats` — количество по статусам, `due`,
   `exhausted`, возраст старейшего неотправленного, ближайшая попытка и
   максимум `attempts`. `getOutboxWorkerErrors` — кумулятивные ошибки worker'а
-  по техническому коду. Экспорт и алерты — US-23/T-04, расширенные тесты
-  сбоев — US-05/T-06.
+  по техническому коду. Экспорт — `/api/metrics` (US-23/T-04), алерты —
+  US-23/T-05, расширенные тесты сбоев — US-05/T-06.
 - **Dead-letter.** `retryDeadOutboxEvent(pool, id, { actor, role })` принимает
   только `admin`/`owner`, переводит `dead` в `failed` с `attempts = 0` и пишет
   аудит `outbox.dead_retry` в той же транзакции. HTTP/UI — US-13.
@@ -776,8 +779,8 @@ healthcheck): проверяет **только БД и свежесть heartbe
 ходят в БД (`durationMs` при кэш-попадении — время отдачи кэша).
 
 Ответ не содержит секретов, SQL, стеков и ПДн: только технические коды и
-счётчики. Счётчики частоты health/ready и длительность проверок доступны
-через `handler.stats` — экспорт в метрики US-23/T-04.
+счётчики. Счётчики частоты health/ready, длительность проверок и 5xx доступны
+через `handler.stats` и экспортируются в `/api/metrics` (US-23/T-04).
 
 - `SIGUSR2` — drain: новые заявки получают `503`, статика работает, очередь
   MAX отклоняется.
@@ -785,6 +788,69 @@ healthcheck): проверяет **только БД и свежесть heartbe
   отклоняется, активный fetch не отменяется: ему дают завершиться или упасть
   по таймауту. Принудительный exit 1 — через `MAX_REQUEST_TIMEOUT_MS + 5000`.
 - `unhandledRejection` логируется, но не подменяет обработчик запроса.
+
+### Метрики (US-23/T-04)
+
+`GET /api/metrics` — числа для алертов US-23/T-05 и разбора инцидентов.
+Дашборд не входит; формат — JSON или Prometheus text exposition.
+
+Доступ:
+
+- Без `METRICS_TOKEN` маршрут неотличим от неизвестного `/api/*` (`404`).
+- С токеном: `Authorization: Bearer <METRICS_TOKEN>` или `X-Metrics-Token`.
+  Без/неверный токен — `401` в едином конверте `{ error: { code, message } }`;
+  сравнение за постоянное время (`timingSafeEqual` по sha256).
+- nginx снаружи отдаёт JSON-404, идентичный ответу Node для неизвестного
+  `/api/*` (`location = /api/metrics`): scrape только из внутренней сети,
+  например с хоста VDS:
+
+  ```bash
+  docker compose exec app wget -qO- \
+    --header="Authorization: Bearer $METRICS_TOKEN" \
+    'http://127.0.0.1:3000/api/metrics?format=prometheus'
+  ```
+
+- Другой метод — `405` + `Allow: GET, HEAD`. Сбой сбора — `503` без деталей.
+- Формат: JSON по умолчанию; Prometheus — `?format=prometheus` или
+  `Accept: text/plain` (`text/plain; version=0.0.4`).
+- Снимок кэшируется на `METRICS_TTL_MS` (5 с): частый scrape не бьёт в БД
+  чаще TTL, как и `/api/ready`.
+
+Источники и имена (`uyut_*`, стабильны для алертов T-05):
+
+| Метрика | Источник | Переживает рестарт |
+|---|---|---|
+| `uyut_metrics_db_ok` | `SELECT 1` | — |
+| `uyut_outbox_pending/failed/sent/dead/due/exhausted/total`, `uyut_outbox_oldest_pending_age_seconds`, `uyut_outbox_max_attempts` | `getOutboxQueueStats` (БД) | да |
+| `uyut_outbox_error_events{code}` | `last_error` событий `failed/dead` (БД); код вне allowlist → `unknown` | да |
+| `uyut_outbox_write_errors_total{code}`, `uyut_audit_write_errors_total{code}` | кумулятивные счётчики процесса (`getOutboxWriteErrors`, `getAuditWriteErrors`) | нет |
+| `uyut_outbox_worker_errors_total{code}` | `getOutboxWorkerErrors` процесса API; ошибки worker'а видны в `uyut_outbox_error_events` и `worker:stats` | нет |
+| `uyut_audit_events` | `getAuditStats` (БД, TD-015) | да |
+| `uyut_worker_heartbeat_age_seconds` | `worker_heartbeats` (БД); нет метрики — heartbeat не писали | да |
+| `uyut_process_uptime_seconds`, `uyut_process_resident_memory_bytes`, `uyut_process_heap_used_bytes` | процесс API | нет |
+| `uyut_disk_total_bytes/free_bytes/available_bytes` | `fs.statfs` по `METRICS_DISK_PATH` (в контейнере overlay отражает диск хоста) | — |
+| `uyut_backup_last_*` | `last-status.json`/`last-success.epoch` из `METRICS_BACKUP_DIR`; в контейнере prod секция отсутствует (каталог бэкапов `700 root`, процесс `node`) — на хосте те же числа даёт `backup.prom` (US-23/T-01) | да |
+| `uyut_http_health_requests_total`, `uyut_http_ready_requests_total`, `uyut_http_ready_last_duration_milliseconds`, `uyut_http_5xx_total`, `uyut_http_active_requests`, `uyut_app_draining`, `uyut_max_queue_depth` | `handler.stats` и клиент MAX | нет |
+
+Правила:
+
+- ПДн нет: метки — только технические коды (allowlist outbox либо формат
+  `DB_UNAVAILABLE`/`PG_XXXXX` для ошибок БД), статусы и счётчики. Испорченный
+  `last_error` сводится к `unknown` (проверено тестом).
+- БД недоступна — endpoint отвечает `200` с `uyut_metrics_db_ok 0`: метрики
+  процесса и диска живут, алерт «БД лежит» строится по этому флагу.
+- Ошибки доставки MAX по кодам видны из БД (`uyut_outbox_error_events`),
+  поэтому рестарт API/worker'а их не обнуляет.
+- Счётчики процесса (`*_total` частоты, 5xx, ошибки записи) кумулятивны с
+  момента старта и обнуляются при рестарте — стандартное поведение
+  Prometheus-counter; важные для алертов состояния берутся из БД.
+
+Проверки: `packages/core/test/unit/metrics.test.js` (сбор с заглушками,
+нормализация кодов, рендер, бэкап/диск), `packages/core/test/metrics.test.js`
+(живая БД: сбой/восстановление worker'а, испорченный `last_error`, ПДн),
+`apps/api/test/metrics.test.js` (закрытость, auth, форматы, 405/503, счётчик
+5xx, конфиг), `apps/api/test/integration/metrics-db.test.js` (HTTP + БД,
+недоступная БД без строки подключения).
 
 ## Конфигурация
 
@@ -802,6 +868,10 @@ healthcheck): проверяет **только БД и свежесть heartbe
 | `READY_HEARTBEAT_MAX_AGE_MS` | `90000` | 0–3600000 | Порог свежести heartbeat worker в `/api/ready`; 0 — проверка отключена |
 | `READY_OUTBOX_MAX_PENDING` | `1000` | 1–1000000 | Порог переполнения очереди в `/api/ready` |
 | `READY_OUTBOX_MAX_LAG_SEC` | `900` | 1–86400 | Порог lag старейшего неотправленного события |
+| `METRICS_TOKEN` | — | ≥ 16 символов без пробелов | Токен `/api/metrics`; не задан — маршрут закрыт (`404`) |
+| `METRICS_TTL_MS` | `5000` | 0–60000 | Кэш снимка метрик |
+| `METRICS_DISK_PATH` | `PUBLIC_DIR` | путь | ФС для метрик диска |
+| `METRICS_BACKUP_DIR` | `BACKUP_DIR` или пусто | путь | Каталог статусов бэкапа; в контейнере prod не монтируется |
 | `NODE_ENV` | `development` | — | `production` включает строгий Origin |
 | `MAX_BOT_TOKEN` | — | непустой, без `\r`/`\n` | Токен бота |
 | `MAX_CHAT_ID` | — | int64 строкой | ID канала/чата |
@@ -920,6 +990,7 @@ request: сервис `postgres:16-alpine`, отдельная БД `uyut_test`,
 (append-only, whitelist, маскирование контактов, `input_hash`,
 метрики), создание заявки и переходы статусов (матрица, версия,
 история, маскирование причины), outbox (каталог событий, транзакция,
-дедупликация, отсутствие ПДн, метрики). HTTP-тесты не
-используют реальный MAX, не читают `.env`; время и rate limit подменяются
-через `now`/`rateLimiter`.
+дедупликация, отсутствие ПДн, метрики), метрики и `/api/metrics`
+(закрытость, токен, форматы, сбой/восстановление, отсутствие ПДн).
+HTTP-тесты не используют реальный MAX, не читают `.env`; время и rate limit
+подменяются через `now`/`rateLimiter`.

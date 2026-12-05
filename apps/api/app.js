@@ -2,10 +2,11 @@
 // Rate limit по IP включён по умолчанию. Ответы API — всегда JSON
 // с фиксированными текстами (docs/backend.md); клиенту не отдаются err.message,
 // токен, chat id и ответ MAX. В лог — только класс/код, без PII.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import sirv from 'sirv';
 import { DatabaseError } from '../../packages/core/src/db/errors.js';
 import { RequestContractError } from '../../packages/core/src/domain/request-contract.js';
+import { renderPrometheus } from '../../packages/core/src/services/metrics.js';
 import { RequestServiceError } from '../../packages/core/src/services/requests.js';
 import { validatePayload, ValidationError } from './validate.js';
 
@@ -43,15 +44,12 @@ class RequestNotConfiguredError extends Error {
   }
 }
 
-function sendJson(res, status, body, extra = {}) {
-  const payload = JSON.stringify(body);
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'Content-Length': Buffer.byteLength(payload),
-    ...extra,
-  });
-  res.end(payload);
+// Сравнение токена метрик за постоянное время: sha256 выравнивает длину,
+// timingSafeEqual не раскрывает временем сравнения совпадение префикса.
+function tokensEqual(a, b) {
+  const ha = createHash('sha256').update(a).digest();
+  const hb = createHash('sha256').update(b).digest();
+  return timingSafeEqual(ha, hb);
 }
 
 function sendPlain(res, status) {
@@ -187,15 +185,28 @@ async function readBody(req) {
   return data;
 }
 
-export function createHandler({ config, maxClient, createRequest, logger = console, now = Date.now, rateLimiter, readiness } = {}) {
+export function createHandler({ config, maxClient, createRequest, logger = console, now = Date.now, rateLimiter, readiness, metrics } = {}) {
   const state = {
     activeRequests: 0,
     draining: false,
-    // Счётчики для метрик US-23/T-04: частота health/ready и время проверок.
+    // Счётчики для метрик US-23/T-04: частота health/ready, время проверок, 5xx.
     healthRequests: 0,
     readyRequests: 0,
     lastReadyDurationMs: null,
+    http5xx: 0,
   };
+
+  function sendJson(res, status, body, extra = {}) {
+    if (status >= 500) state.http5xx += 1;
+    const payload = JSON.stringify(body);
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Length': Buffer.byteLength(payload),
+      ...extra,
+    });
+    res.end(payload);
+  }
   const limiter =
     rateLimiter ??
     createRateLimiter({ max: config.rateLimitMax, windowMs: config.rateLimitWindowMs, now });
@@ -301,9 +312,11 @@ export function createHandler({ config, maxClient, createRequest, logger = conso
       // Канонический путь: decode один раз; остаточный % недопустим, поэтому
       // повторный decode в sirv ничего не меняет. req.url не переписывается.
       if (req.url.startsWith('//')) return sendPlain(res, 404);
+      let url;
       let path;
       try {
-        path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+        url = new URL(req.url, 'http://localhost');
+        path = decodeURIComponent(url.pathname);
       } catch {
         return sendPlain(res, 400);
       }
@@ -353,6 +366,56 @@ export function createHandler({ config, maxClient, createRequest, logger = conso
         return sendJson(res, result.status === 'failing' ? 503 : 200, { ...result, durationMs });
       }
 
+      // Метрики (US-23/T-04): доступ только по токену; nginx снаружи отдаёт
+      // 404. Без METRICS_TOKEN маршрут неотличим от неизвестного /api/*.
+      if (path === '/api/metrics') {
+        if (!config.metricsToken) {
+          return sendJson(res, 404, { success: false, message: MSG.notFound });
+        }
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          return sendJson(
+            res,
+            405,
+            { error: { code: 'method_not_allowed', message: 'Метод не поддерживается.' } },
+            { Allow: 'GET, HEAD' },
+          );
+        }
+        const authorization = req.headers.authorization;
+        let token = '';
+        // Схема регистронезависима (RFC 7235): «bearer» тоже допустим.
+        if (typeof authorization === 'string' && authorization.slice(0, 7).toLowerCase() === 'bearer ') {
+          token = authorization.slice(7).trim();
+        } else if (typeof req.headers['x-metrics-token'] === 'string') {
+          token = req.headers['x-metrics-token'].trim();
+        }
+        if (!token || !tokensEqual(token, config.metricsToken)) {
+          return sendJson(res, 401, { error: { code: 'unauthorized', message: 'Неверный токен метрик.' } });
+        }
+        if (typeof metrics !== 'function') {
+          return sendJson(res, 503, { error: { code: 'service_unavailable', message: 'Метрики временно недоступны.' } });
+        }
+        let snapshot;
+        try {
+          snapshot = await metrics();
+        } catch (err) {
+          logger.error(`metrics error: ${err?.name || 'unknown'}`);
+          return sendJson(res, 503, { error: { code: 'service_unavailable', message: 'Метрики временно недоступны.' } });
+        }
+        const wantPrometheus =
+          url.searchParams.get('format') === 'prometheus' ||
+          String(req.headers.accept || '').includes('text/plain');
+        if (wantPrometheus) {
+          const text = renderPrometheus(snapshot);
+          res.writeHead(200, {
+            'Content-Type': 'text/plain; version=0.0.4; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'Content-Length': Buffer.byteLength(text),
+          });
+          return res.end(text);
+        }
+        return sendJson(res, 200, snapshot);
+      }
+
       if (path === '/api' || path.startsWith('/api/')) {
         return sendJson(res, 404, { success: false, message: MSG.notFound });
       }
@@ -384,12 +447,13 @@ export function createHandler({ config, maxClient, createRequest, logger = conso
   Object.defineProperties(handler, {
     activeRequests: { get: () => state.activeRequests },
     draining: { get: () => state.draining },
-    // Для метрик US-23/T-04: частота health/ready и длительность проверок.
+    // Для метрик US-23/T-04: частота health/ready, длительность проверок, 5xx.
     stats: {
       get: () => ({
         healthRequests: state.healthRequests,
         readyRequests: state.readyRequests,
         lastReadyDurationMs: state.lastReadyDurationMs,
+        http5xx: state.http5xx,
       }),
     },
   });

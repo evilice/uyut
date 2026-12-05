@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   appendAudit,
+  getAuditWriteErrors,
   hashAuditInput,
   maskContacts,
 } from '../../src/db/audit.js';
@@ -328,4 +329,21 @@ test('channel и confirmed_by ограничены техническими зн
   );
   assert.equal(event.channel, 'admin_ui');
   assert.equal(event.confirmedBy, '11111111-1111-1111-1111-111111111111');
+});
+
+test('ошибки записи считаются по техническому коду, без SQL и ПДн (TD-015)', async () => {
+  const { client } = auditClient();
+  client.query = async () => {
+    const error = new Error('boom');
+    error.code = '57014';
+    throw error;
+  };
+  const count = (code) =>
+    getAuditWriteErrors().find((item) => item.code === code)?.errors ?? 0;
+  const before = count('PG_57014');
+
+  await assert.rejects(() => appendAudit(client, baseEvent()), /Ошибка запроса к базе данных/);
+
+  assert.equal(count('PG_57014'), before + 1);
+  assert.ok(!JSON.stringify(getAuditWriteErrors()).includes('boom'));
 });

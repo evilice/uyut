@@ -7,6 +7,7 @@ import { closePool, createPool } from '../../packages/core/src/db/pool.js';
 import { readMigrations } from '../../packages/core/src/db/migrate.js';
 import { createRequest } from '../../packages/core/src/services/requests.js';
 import { getReadiness, createCachedReadiness } from '../../packages/core/src/services/readiness.js';
+import { collectMetrics } from '../../packages/core/src/services/metrics.js';
 import { createHandler } from './app.js';
 
 let config;
@@ -51,7 +52,26 @@ if (config.databaseUrl) {
 }
 
 const maxClient = createMaxClient(config);
-const handler = createHandler({ config, maxClient, createRequest: saveRequest, readiness });
+
+// Метрики (US-23/T-04): кэш как у /api/ready — частый scrape не бьёт в БД
+// чаще ttl. Счётчики handler.stats читаются лениво, в момент сбора.
+let handler;
+const metrics = config.metricsToken
+  ? createCachedReadiness(
+      () =>
+        collectMetrics(pool, {
+          diskPath: config.metricsDiskPath,
+          backupDir: config.metricsBackupDir || null,
+          appStats: () => ({
+            ...handler.stats,
+            maxQueueDepth: maxClient.queueDepth(),
+          }),
+        }),
+      { ttlMs: config.metricsTtlMs },
+    )
+  : undefined;
+
+handler = createHandler({ config, maxClient, createRequest: saveRequest, readiness, metrics });
 const server = http.createServer(handler);
 
 server.listen(config.port, config.host, () => {

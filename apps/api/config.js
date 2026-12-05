@@ -70,6 +70,16 @@ export function loadConfig(env = process.env) {
   const readyOutboxMaxPending = readInt(env, 'READY_OUTBOX_MAX_PENDING', 1000, 1, 1000000);
   const readyOutboxMaxLagSec = readInt(env, 'READY_OUTBOX_MAX_LAG_SEC', 900, 1, 86400);
 
+  // Метрики (US-23/T-04): endpoint закрыт, пока METRICS_TOKEN не задан.
+  // Токен — секрет: в сообщение об ошибке его значение не попадает.
+  const metricsToken = String(env.METRICS_TOKEN || '').trim();
+  if (metricsToken && (metricsToken.length < 16 || /\s/.test(metricsToken))) {
+    throw new Error('METRICS_TOKEN: ожидается не менее 16 символов без пробелов.');
+  }
+  const metricsTtlMs = readInt(env, 'METRICS_TTL_MS', 5000, 0, 60000);
+  const metricsDiskPath = String(env.METRICS_DISK_PATH || '').trim() || publicDir;
+  const metricsBackupDir = String(env.METRICS_BACKUP_DIR || env.BACKUP_DIR || '').trim();
+
   return {
     port,
     host,
@@ -84,5 +94,9 @@ export function loadConfig(env = process.env) {
     readyHeartbeatMaxAgeMs,
     readyOutboxMaxPending,
     readyOutboxMaxLagSec,
+    metricsToken,
+    metricsTtlMs,
+    metricsDiskPath,
+    metricsBackupDir,
   };
 }

@@ -79,7 +79,7 @@ outbox, аудируется, а данные можно восстановит�
 | ☑ | `US-23/T-01` | PostgreSQL в Docker, том, ежедневный зашифрованный бэкап, 30 дней | Установка и проверка cron на VDS — US-23/T-02 |
 | ☐ | `US-23/T-02` | Восстановление на временную БД, smoke, runbook | — |
 | ☑ | `US-23/T-03` | Health/readiness API, БД, worker heartbeat | Webhook-подписка — в R2 |
-| ☐ | `US-23/T-04` | Метрики outbox, очереди, MAX, диска, бэкапа | Webhook-метрики — в R2 |
+| ☑ | `US-23/T-04` | Метрики outbox, очереди, MAX, диска, бэкапа | Webhook-метрики — в R2 |
 | ☐ | `US-23/T-05` | Алерты в MAX/Telegram: БД, worker, outbox lag, бэкап, диск | Webhook-алерты — в R2 |
 | ☐ | `US-23/T-06` | Миграции, graceful shutdown, rollback, базовые учения | Полный набор сбоев — в R2 |
 

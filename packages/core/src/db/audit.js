@@ -339,6 +339,17 @@ function sanitizeContext(value) {
   return sanitizeContextObject(value, 0);
 }
 
+// Ошибки записи аудита считаются в процессе по техническому коду ошибки:
+// без SQL, значений и ПДн. Счётчик кумулятивный с момента старта процесса;
+// экспорт — в метриках US-23/T-04 (TD-015).
+const writeErrors = new Map();
+
+export function getAuditWriteErrors() {
+  return [...writeErrors]
+    .map(([code, errors]) => ({ code, errors }))
+    .sort((left, right) => left.code.localeCompare(right.code));
+}
+
 export async function appendAudit(client, event = {}) {
   if (!client || typeof client.query !== 'function') {
     throw new TypeError('appendAudit: нужен клиент транзакции (client из withTransaction).');
@@ -446,6 +457,14 @@ export async function appendAudit(client, event = {}) {
     );
     return mapAuditEvent(rows[0]);
   } catch (error) {
-    throw normalizeDatabaseError(error);
+    const normalized = normalizeDatabaseError(error);
+    const code =
+      typeof normalized?.code === 'string' && normalized.code !== ''
+        ? normalized.code
+        : typeof normalized?.name === 'string' && normalized.name !== ''
+          ? normalized.name
+          : 'unknown';
+    writeErrors.set(code, (writeErrors.get(code) ?? 0) + 1);
+    throw normalized;
   }
 }
