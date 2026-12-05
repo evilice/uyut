@@ -24,6 +24,7 @@
 | `deploy/test/alerts.test.js` | Integration-проверка алертов (`npm run test:alerts`) |
 | `docs/restore-runbook.md` | Runbook восстановления для `owner`: проверки, ошибки, полное восстановление |
 | `docs/alerts-runbook.md` | Runbook алертов и инцидентов: коды, каналы, установка, отказ VDS |
+| `docs/drills.md` | Учения R1 (US-23/T-06): процедуры rollback/отказов и журнал результатов |
 | `docs/incidents.md` | Журнал инцидентов владельца |
 | `.env.example` | Образец конфигурации |
 | `.github/workflows/ci.yml` | CI: `npm test`, `npm run test:db`, `npm run test:backup`, `npm run test:restore` и `npm run test:alerts` на `postgres:16-alpine` |
@@ -562,6 +563,10 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
    ```
 
    Старые образы `uyut-app:<sha>` не удалять — это точки отката.
+
+   Откат проверен учением US-23/T-06 на реальных образах (старый образ на
+   схеме с новой аддитивной миграцией: health/ready ok, форма принимает
+   заявки, старые данные целы). Процедура и журнал — [`drills.md`](drills.md).
 
 Compose останавливает старый контейнер **до** старта нового, поэтому два
 отправителя MAX не сосуществуют и лимит 2 msg/s сохраняется без отдельного

@@ -571,3 +571,134 @@ test('цикл worker\'а останавливается по stop и отдаё
   await worker.stop();
   assert.equal(worker.stopped, true);
 });
+
+// Учения US-23/T-06: два worker'а, сбитые часы, MAX 401.
+
+test('учение: два живых worker\'а не создают дублей и не теряют события', async () => {
+  await resetAndMigrate(pool);
+  const keys = [];
+  for (let i = 0; i < 30; i += 1) {
+    const key = `request.created:drill-${i}`;
+    keys.push(key);
+    await insertEvent({ key });
+  }
+
+  const deliveries = new Map();
+  const messages = new Set();
+  const deliver = async (event) => {
+    deliveries.set(event.dedupeKey, (deliveries.get(event.dedupeKey) ?? 0) + 1);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    messages.add(event.dedupeKey);
+  };
+
+  const workers = [0, 1].map(() =>
+    createOutboxWorker({
+      pool,
+      deliver,
+      pollIntervalMs: 5,
+      batchSize: 5,
+      leaseMs: 10_000,
+      heartbeatIntervalMs: 0,
+      now: () => new Date(),
+    }),
+  );
+  workers.forEach((worker) => worker.start());
+
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    const stats = await getOutboxQueueStats(pool, { now: new Date() });
+    if (stats.sent === keys.length || Date.now() >= deadline) break;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  await Promise.all(workers.map((worker) => worker.stop()));
+
+  const stats = await getOutboxQueueStats(pool, { now: new Date() });
+  assert.equal(stats.sent, keys.length, 'все события доставлены');
+  assert.equal(stats.dead, 0);
+  assert.equal(stats.pending + stats.failed, 0);
+  assert.equal(messages.size, keys.length);
+  for (const key of keys) {
+    assert.equal(deliveries.get(key), 1, `дубль доставки: ${key}`);
+  }
+});
+
+test('учение: часы worker\'а впереди — ранняя аренда, повторный deliver и fencing', async () => {
+  await resetAndMigrate(pool);
+  const id = await insertEvent({ key: 'request.created:skew' });
+
+  const deliveries = [];
+
+  // Worker A захватил событие и «завис» в deliver: аренда 60 с от часов A.
+  let releaseA;
+  const gate = new Promise((resolve) => {
+    releaseA = resolve;
+  });
+  let aStarted;
+  const started = new Promise((resolve) => {
+    aStarted = resolve;
+  });
+  const batchA = processOutboxBatch({
+    pool,
+    deliver: async () => {
+      aStarted();
+      await gate;
+      deliveries.push('A');
+    },
+    leaseMs: 60_000,
+    now: () => T0,
+  });
+  await started;
+
+  // Часы worker B на 120 с впереди: аренда A выглядит истёкшей, B забирает
+  // событие и доставляет его (TD-018: аренда считается по часам приложения).
+  const summaryB = await processOutboxBatch({
+    pool,
+    deliver: async () => {
+      deliveries.push('B');
+    },
+    leaseMs: 60_000,
+    now: () => new Date(T0.getTime() + 120_000),
+  });
+  assert.equal(summaryB.sent, 1);
+
+  releaseA();
+  const summaryA = await batchA;
+  // Доставка A состоялась, но запись sent отбивается fencing по claim_seq.
+  assert.equal(summaryA.sent, 0);
+  assert.equal(summaryA.skipped, 1);
+
+  const event = await loadEvent(id);
+  assert.equal(event.status, 'sent');
+  // At-least-once: deliver вызван дважды. Дедупликация доставки живёт только
+  // в памяти одного процесса адаптера (TD-020): между разными процессами при
+  // рассинхроне часов дубль дойдёт до MAX. Поэтому R1 — один worker на хост
+  // и NTP; fencing защищает только состояние в БД, не канал доставки.
+  assert.deepEqual([...deliveries].sort(), ['A', 'B'], 'at-least-once: deliver вызван дважды');
+});
+
+test('MAX 401 (отозванный токен) сразу уходит в dead с http_401', async () => {
+  await resetAndMigrate(pool);
+  const id = await insertEvent({ key: 'request.created:auth401' });
+
+  const summary = await processOutboxBatch({
+    pool,
+    deliver: async () => {
+      throw Object.assign(new Error('unauthorized'), { status: 401 });
+    },
+    now: () => T0,
+  });
+  assert.equal(summary.dead, 1);
+
+  const dead = await loadEvent(id);
+  assert.equal(dead.status, 'dead');
+  assert.equal(dead.last_error, 'http_401');
+
+  const later = await processOutboxBatch({
+    pool,
+    deliver: async () => {
+      throw new Error('не должен вызываться');
+    },
+    now: () => new Date(T0.getTime() + 24 * 60 * 60 * 1000),
+  });
+  assert.equal(later.claimed, 0, 'dead не выбирается повторно');
+});

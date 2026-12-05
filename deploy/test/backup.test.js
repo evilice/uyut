@@ -518,6 +518,54 @@ test(
     assert.equal(readJson(stateFile).error, 'retention');
     assert.equal(fs.existsSync(oldRetention), true, 'старый файл не удалён при ошибке find');
 
+    // 13b. Учение «диск заполнен» (US-23/T-06): запись дампа обрывается по
+    //      лимиту размера файла (ulimit -f) — эффект как при ENOSPC: ненулевой
+    //      код, error=dump, partial удалён, success=0, время успеха не сброшено.
+    const bulk = compose(
+      project,
+      composeFile,
+      [
+        'exec',
+        '-T',
+        'db',
+        'psql',
+        '-v',
+        'ON_ERROR_STOP=1',
+        '-U',
+        'uyut',
+        '-d',
+        'uyut',
+        '-c',
+        'CREATE TABLE disk_full_probe AS SELECT g AS id, md5(random()::text) AS a, md5(random()::text) AS b FROM generate_series(1, 3000) g;',
+      ],
+      { timeout: 60_000 },
+    );
+    assert.equal(bulk.status, 0, `seed disk_full_probe: ${bulk.stderr}`);
+    const successBeforeFull = fs.readFileSync(successFile, 'utf8');
+    const full = run('bash', ['-c', 'ulimit -f 8; exec bash "$0"', SCRIPT], {
+      env: scriptEnv,
+      timeout: 120_000,
+    });
+    assert.notEqual(full.status, 0, 'переполнение диска даёт ненулевой код');
+    assert.equal(readJson(stateFile).error, 'dump', `stderr: ${full.stderr}`);
+    const fullMetrics = fs.readFileSync(metricsFile, 'utf8');
+    assert.match(fullMetrics, /uyut_backup_last_run_success 0/);
+    assert.match(
+      fullMetrics,
+      new RegExp(`uyut_backup_last_success_timestamp_seconds ${successBeforeFull.trim()}`),
+      'время последнего успеха не сброшено — алерт увидит staleness',
+    );
+    assert.equal(
+      fs.readFileSync(successFile, 'utf8'),
+      successBeforeFull,
+      'ошибка не сбрасывает время последнего успеха',
+    );
+    assert.deepEqual(
+      fs.readdirSync(backupDir).filter((name) => name.endsWith('.partial')),
+      [],
+      'partial-файл удалён',
+    );
+
     // 14. Реальный сбой pg_dump: удалённая БД. Контейнер жив, но дампа нет.
     const drop = compose(
       project,
