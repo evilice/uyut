@@ -67,15 +67,16 @@
   активные/будущие заявки, повтор, аудит append-only, lock, метрики, ПДн),
   `apps/worker/test/integration/retention-cli.test.js` (CLI, apply, lock 75).
 
-## Остаток (выкат R1)
+## Выкат R1 (2026-12-06)
 
-- Выкатить образ с миграцией `0010`, установить
-  `deploy/journald/uyut.conf`, `deploy/logrotate/uyut`, cron
-  `uyut-retention`; выполнить первый dry-run и `--apply`, записать результат.
-  systemd-journald на VDS активен (проверено 2026-12-06); CI main-compose не
-  использует, поэтому смена драйвера его не затрагивает.
-- До этого `retention_old` не сработает (нет состояния), а сроки исполняются
-  вручную.
+- Выкачен `44c3ea2`: миграции `0009`–`0010` (всего 10), образ
+  `uyut-app:44c3ea2`, `app`/`worker` healthy.
+- Установлены `deploy/journald/uyut.conf` (`MaxRetentionSec=30day`),
+  `deploy/logrotate/uyut`, cron `/etc/cron.d/uyut-retention` (`10 4 * * *`).
+- Первый dry-run: `matched 1` (истёкший `idempotency_keys`); `--apply`:
+  `affected 1, deleted 1`; `retention_state=ok`; метрики
+  `uyut_retention_*` отдаются. Детали — журнал
+  [`RELEASE-1.md` §11](../../../RELEASE-1.md#11-журнал-выката).
 
 ## Контракты
 
