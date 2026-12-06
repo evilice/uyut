@@ -27,9 +27,8 @@
 
 ## Проверки
 
-- integration: согласие/opt-out/канал.
+- integration: согласие/opt-out/канал; версия берётся из `consent_versions`.
 - security: логи/URL.
-- unit: валидация версии.
 
 ## Контракты
 

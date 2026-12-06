@@ -44,8 +44,8 @@ mkdir -p /tmp/uyut-drill && cd /tmp/uyut-drill
 # DATABASE_URL на db:5432, READY_HEARTBEAT_MAX_AGE_MS=0)
 umask 077; printf 'POSTGRES_PASSWORD=%s\nIMAGE_TAG=<новый sha>\n' "$(openssl rand -hex 16)" > .env
 # каталог migrations-additive: копия packages/core/migrations + аддитивная
-# 0009 (ALTER TABLE requests ADD COLUMN compat_drill text)
-# каталог migrations-broken: то же + 0010 (CREATE TABLE ...; SELECT 1/0;)
+# следующая миграция (например, ALTER TABLE requests ADD COLUMN compat_drill text)
+# каталог migrations-broken: то же + ещё одна (CREATE TABLE ...; SELECT 1/0;)
 docker build -t uyut-app:<старый sha> <каталог старого коммита>   # git archive <sha> | tar -x
 docker build -t uyut-app:<новый sha> .
 ```
@@ -85,8 +85,8 @@ docker build -t uyut-app:<новый sha> .
 
 | Учение | Результат |
 |---|---|
-| Rollback по тегу образа | **ok**. Образ `uyut-app:9750585` (знает 8 миграций) на схеме v9 (аддитивная 0009 поверх данных): healthy, health/ready ok (`migrations.applied=9`), статика 200, новая заявка 200; 2 старые заявки целы, `compat_drill` пуст. Roll-forward на новый образ: healthy, 3 заявки на месте |
-| Миграция упала посередине | **ok**. CLI со сломанной 0010 (`SELECT 1/0`): код 1, «не применена: division by zero»; `schema_migrations` max=9, таблицы `drill_broken_probe` нет; заявка через API → 200 |
+| Rollback по тегу образа | **ok**. Образ `uyut-app:9750585` (знает 8 миграций) на схеме v9 (аддитивная compat-миграция поверх данных): healthy, health/ready ok (`migrations.applied=9`), статика 200, новая заявка 200; 2 старые заявки целы, `compat_drill` пуст. Roll-forward на новый образ: healthy, 3 заявки на месте |
+| Миграция упала посередине | **ok**. CLI со сломанной compat-миграцией (`SELECT 1/0`): код 1, «не применена: division by zero»; `schema_migrations` max=9, таблицы `drill_broken_probe` нет; заявка через API → 200 |
 | Диск заполнен | **ok** (автоматически, `test:backup` 13b): код ≠ 0, `error=dump`, partial удалён, `success=0`, `last-success.epoch` не сброшен |
 | Бэкап повреждён | **ok** (автоматически, `test:restore`): `sha_mismatch`/неверный ключ/старый бэкап → `failed`, временная БД удалена |
 | MAX 401/403 | **ok** (автоматически): 401 → dead `http_401`, 403 → dead `http_403`; алерт `max_auth` (`test:alerts`). Реальных отправок в MAX не было |

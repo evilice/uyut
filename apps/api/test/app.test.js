@@ -427,6 +427,23 @@ test('конфликт идемпотентности → 409 с понятны�
   assert.equal(maxCalls.length, 0);
 });
 
+test('нет активной версии согласия → 503, заявка не создана', async () => {
+  requestImpl = async () => {
+    throw new RequestServiceError(
+      'consent_unavailable',
+      'Активная версия согласия не настроена.',
+      { status: 503 },
+    );
+  };
+  const res = await post(main.base, JSON.stringify(BOOKING));
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), {
+    success: false,
+    message: 'Не удалось отправить заявку. Позвоните в мастерскую или повторите попытку позже.',
+  });
+  assert.equal(maxCalls.length, 0);
+});
+
 test('некорректный Idempotency-Key → 400 с field', async () => {
   requestImpl = async () => {
     throw new RequestServiceError(

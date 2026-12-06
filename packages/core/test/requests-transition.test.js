@@ -3,10 +3,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  CURRENT_CONSENT_VERSION,
-  normalizeRequest,
-} from '../src/domain/request-contract.js';
+import { normalizeRequest } from '../src/domain/request-contract.js';
 import {
   RequestServiceError,
   createRequest,
@@ -39,7 +36,7 @@ after(async () => {
 function requestValue(overrides = {}) {
   const normalized = normalizeRequest(
     { ...RAW, ...overrides },
-    { now: CREATED_AT, consentVersion: CURRENT_CONSENT_VERSION, source: 'site' },
+    { now: CREATED_AT, source: 'site' },
   );
   assert.equal(normalized.ok, true, `нормализация не прошла: ${normalized.code}`);
   return normalized.value;

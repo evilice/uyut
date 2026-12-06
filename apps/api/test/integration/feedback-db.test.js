@@ -141,6 +141,33 @@ test('три режима формы сохраняются в БД, outbox со
   assert.equal(audit.rows[0].n, 3);
 });
 
+test('версия согласия берётся из реестра, прошлые заявки не меняются', async () => {
+  assert.equal((await post(BOOKING, 'consent-v1')).status, 200);
+  const first = await pool.query('SELECT consent_version FROM requests');
+  assert.equal(first.rows[0].consent_version, '2026-12-06');
+
+  // Новая утверждённая редакция становится активной для следующих заявок.
+  await withTransaction(pool, async (client) => {
+    await client.query(
+      `INSERT INTO consent_versions (version, document_url, approved_by, approved_at)
+       VALUES ('2027-01-15', '/consent-2027-01-15.html', 'owner', '2027-01-15T12:00:00+04:00')`,
+    );
+  });
+
+  assert.equal((await post(BOOKING, 'consent-v2')).status, 200);
+  const rows = await pool.query('SELECT consent_version FROM requests ORDER BY number');
+  assert.deepEqual(
+    rows.rows.map((row) => row.consent_version),
+    ['2026-12-06', '2027-01-15'],
+  );
+
+  // Повтор старой заявки после активации новой редакции не создаёт дубль:
+  // серверная версия согласия не входит в смысл запроса клиента.
+  assert.equal((await post(BOOKING, 'consent-v1')).status, 200);
+  const count = await pool.query('SELECT count(*)::int AS n FROM requests');
+  assert.equal(count.rows[0].n, 2);
+});
+
 test('повтор с тем же ключом не создаёт вторую заявку', async () => {
   assert.equal((await post(BOOKING, 'repeat-key')).status, 200);
   assert.equal((await post(BOOKING, 'repeat-key')).status, 200);

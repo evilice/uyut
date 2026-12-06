@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 
 import {
-  CURRENT_CONSENT_VERSION,
   REQUEST_ERROR,
   RequestContractError,
   isEmail,
@@ -17,8 +16,7 @@ import {
 
 // 2026-11-29T12:00Z = 2026-11-29 16:00 в Europe/Saratov (UTC+4).
 const NOW = new Date('2026-11-29T12:00:00Z');
-const normalize = (data, options = {}) =>
-  normalizeRequest(data, { now: NOW, consentVersion: CURRENT_CONSENT_VERSION, ...options });
+const normalize = (data, options = {}) => normalizeRequest(data, { now: NOW, ...options });
 const booking = () => ({
   formType: 'booking',
   _honey: '',
@@ -64,7 +62,6 @@ test('booking: структурированное значение, payload — 
     contactType: 'phone',
     contactValue: '+7 (908) 540-38-88',
     comment: 'Хотим впервые',
-    consentVersion: CURRENT_CONSENT_VERSION,
     serviceId: null,
     serviceSlug: null,
     serviceRef: 'Гончарный круг',
@@ -439,25 +436,12 @@ test('contact: prototype-chain значения не проходят белый
   }
 });
 
-test('версия согласия обязательна и задаётся сервером', () => {
-  const missingOption = normalizeRequest(booking(), { now: NOW });
-  assert.deepEqual(missingOption, {
-    ok: false,
-    code: REQUEST_ERROR.CONSENT_VERSION_REQUIRED,
-    field: 'consentVersion',
-    message: 'Не указана версия согласия.',
-  });
-
-  // Клиент не может подсунуть версию через форму: её выбирает сервер.
-  const fromField = normalizeRequest({ ...booking(), consentVersion: '2026-12-02' }, { now: NOW });
-  assert.equal(fromField.ok, false);
-  assert.equal(fromField.code, REQUEST_ERROR.CONSENT_VERSION_REQUIRED);
-
-  const optionWins = normalizeRequest(
-    { ...booking(), consentVersion: 'старая' },
-    { now: NOW, consentVersion: '2026-12-02' },
-  );
-  assert.equal(optionWins.value.consentVersion, '2026-12-02');
+test('версия согласия не входит в контракт формы: её выбирает сервер', () => {
+  // Клиент не может подсунуть версию: поле игнорируется, а в value его нет.
+  const fromField = normalize({ ...booking(), consentVersion: '2026-12-02' });
+  assert.equal(fromField.ok, true);
+  assert.equal('consentVersion' in fromField.value, false);
+  assert.equal('consentVersion' in fromField.value.payload, false);
 });
 
 test('source: только site/admin', () => {
@@ -582,12 +566,12 @@ test('service_id резолвится по id/slug/названию и не уг
 test('Europe/Saratov: результат не зависит от TZ процесса', () => {
   const href = new URL('../../src/domain/request-contract.js', import.meta.url).href;
   const script = `
-    const { normalizeRequest, CURRENT_CONSENT_VERSION } = await import(${JSON.stringify(href)});
+    const { normalizeRequest } = await import(${JSON.stringify(href)});
     const result = normalizeRequest({
       formType: 'booking', name: 'Анна', contact: 'Телефон',
       phone: '89085403888', workshop: 'Ваза', people: '1',
       date: '2026-12-05T18:30', personalDataConsent: 'Да',
-    }, { now: new Date('2026-11-29T12:00:00Z'), consentVersion: CURRENT_CONSENT_VERSION });
+    }, { now: new Date('2026-11-29T12:00:00Z') });
     process.stdout.write(result.value.desiredStartAt);
   `;
 

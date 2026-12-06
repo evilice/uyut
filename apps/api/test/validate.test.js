@@ -38,7 +38,7 @@ function expect422(data, field, message) {
 test('валидный booking нормализуется, лишних ключей нет', () => {
   const result = validate(booking());
   assert.deepEqual(Object.keys(result).sort(), [
-    'address', 'clientName', 'comment', 'consentVersion', 'contactType',
+    'address', 'clientName', 'comment', 'contactType',
     'contactValue', 'desiredStartAt', 'fields', 'formType', 'payload',
     'people', 'priceSnapshot', 'resourceRef', 'serviceId', 'serviceRef',
     'serviceSlug', 'source',
@@ -48,7 +48,6 @@ test('валидный booking нормализуется, лишних ключ
   assert.equal(result.clientName, 'Анна');
   assert.equal(result.contactType, 'phone');
   assert.equal(result.contactValue, '+7 (908) 540-38-88');
-  assert.equal(result.consentVersion, '2026-11-29');
   assert.equal(result.people, 2);
   assert.equal(result.fields.workshop, 'Гончарный круг');
   assert.equal(result.fields.date, '2026-12-05T12:00');

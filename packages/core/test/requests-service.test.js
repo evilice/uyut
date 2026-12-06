@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 
 import { withTransaction } from '../src/db/pool.js';
 import {
-  CURRENT_CONSENT_VERSION,
   REQUEST_ERROR,
   RequestContractError,
   normalizeRequest,
@@ -14,6 +13,7 @@ import {
   DEDUPE_HINT_POSSIBLE,
   RequestServiceError,
   createRequest,
+  hashRequest,
 } from '../src/services/requests.js';
 import { createTestPool, resetAndMigrate } from './helpers/db.js';
 
@@ -40,7 +40,7 @@ after(async () => {
 function requestValue(overrides = {}, options = {}) {
   const normalized = normalizeRequest(
     { ...RAW, ...overrides },
-    { now: NOW, consentVersion: CURRENT_CONSENT_VERSION, source: 'site', ...options },
+    { now: NOW, source: 'site', ...options },
   );
   assert.equal(normalized.ok, true, `нормализация не прошла: ${normalized.code}`);
   return normalized.value;
@@ -159,6 +159,7 @@ test('создание: заявка new, история, ключ и аудит
   assert.equal(audit.rows[0].actor, 'client');
   assert.equal(audit.rows[0].after.id, result.request.id);
   assert.equal(audit.rows[0].after.source, 'site');
+  assert.equal(audit.rows[0].after.consentVersion, result.request.consentVersion);
   const auditText = JSON.stringify(audit.rows[0].after);
   for (const field of ['clientName', 'contactType', 'contactValue', 'comment', 'payload']) {
     assert.equal(field in audit.rows[0].after, false, `${field} не дублируется в аудит`);
@@ -185,6 +186,23 @@ test('повтор с тем же ключом возвращает исходн
   assert.equal(await count('request_status_history'), 1);
   assert.equal(await count('idempotency_keys'), 1);
   assert.equal(await count('audit_events'), 1);
+});
+
+test('ключ, созданный до выката со старым хешем, не даёт 409', async () => {
+  await resetAndMigrate(pool);
+  const input = requestValue();
+
+  const first = await createRequest(input, { pool, idempotencyKey: 'legacy-key', now: NOW });
+  // Формат до US-24/T-01 включал версию согласия.
+  await pool.query('UPDATE idempotency_keys SET request_hash = $1 WHERE key = $2', [
+    hashRequest(input, { consentVersion: first.request.consentVersion }),
+    'legacy-key',
+  ]);
+
+  const second = await createRequest(input, { pool, idempotencyKey: 'legacy-key', now: NOW });
+  assert.equal(second.created, false);
+  assert.equal(second.request.id, first.request.id);
+  assert.equal(await count('requests'), 1);
 });
 
 test('тот же ключ с другими данными — конфликт идемпотентности', async () => {

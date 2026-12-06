@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 
 import { AUDIT_SOURCES, appendAudit } from '../db/audit.js';
+import { loadActiveConsentVersion } from '../db/consent.js';
 import { mapRequest } from '../db/mappers.js';
 import { enqueueOutbox } from '../db/outbox.js';
 import { withTransaction } from '../db/pool.js';
@@ -77,7 +78,9 @@ function canonicalJson(value) {
 // серверному разрешению ссылок. Иначе засеянный между повторами справочник
 // менял бы serviceId и превращал тот же повтор в 409. Raw payload входит в
 // хеш, поэтому подмена данных под тем же ключом по-прежнему ловится.
-export function hashRequest(value) {
+// Версия согласия тоже серверная (активная редакция на момент сохранения):
+// её активация не должна превращать повтор того же запроса в 409.
+export function hashRequest(value, { consentVersion } = {}) {
   const stable = {
     source: value.source,
     formType: value.formType,
@@ -85,7 +88,6 @@ export function hashRequest(value) {
     contactType: value.contactType,
     contactValue: value.contactValue,
     comment: value.comment ?? null,
-    consentVersion: value.consentVersion,
     desiredStartAt: value.desiredStartAt ?? null,
     people: value.people ?? null,
     address: value.address ?? null,
@@ -94,6 +96,9 @@ export function hashRequest(value) {
     resourceRef: value.resourceRef ?? null,
     payload: value.payload ?? null,
   };
+  // Второй формат — совместимость с ключами, созданными до US-24/T-01: тогда
+  // версия согласия входила в хеш. Новые ключи её не содержат (value выше).
+  if (consentVersion !== undefined) stable.consentVersion = consentVersion;
   return createHash('sha256').update(canonicalJson(stable)).digest('hex');
 }
 
@@ -140,7 +145,17 @@ function requireValue(input) {
   requireValueText(input.clientName, 'clientName');
   requireValueText(input.contactType, 'contactType');
   requireValueText(input.contactValue, 'contactValue');
-  requireValueText(input.consentVersion, 'consentVersion');
+}
+
+// Ключи до выката US-24/T-01 хешировали версию согласия; принимаем оба
+// формата, иначе повтор запроса в первые сутки после выката дал бы 409.
+function sameRequestHash(existing, input, requestHash) {
+  return (
+    existing.request_hash === requestHash ||
+    existing.request_hash === hashRequest(input, {
+      consentVersion: existing.consent_version,
+    })
+  );
 }
 
 function idempotencyConflict() {
@@ -204,13 +219,24 @@ export async function createRequest(
 
     // Живой ключ — повтор: возвращаем исходную заявку, вторую историю не пишем.
     if (existing && new Date(existing.expires_at) > now) {
-      if (existing.request_hash !== requestHash) throw idempotencyConflict();
+      if (!sameRequestHash(existing, input, requestHash)) throw idempotencyConflict();
       return { request: mapRequest(existing), created: false };
     }
 
     // Истёкший ключ освобождает пару (scope, key). Сама заявка остаётся:
     // удаляется только ключ, а не история клиента.
     if (existing) await deleteExpiredIdempotencyKey(client, { scope, key, now });
+
+    // Версию согласия выбирает сервер: активная редакция из реестра на момент
+    // сохранения. Без неё заявку писать нельзя — это не ошибка клиента.
+    const consentVersion = await loadActiveConsentVersion(client);
+    if (consentVersion === null) {
+      throw new RequestServiceError(
+        'consent_unavailable',
+        'Активная версия согласия не настроена.',
+        { status: 503 },
+      );
+    }
 
     const services = await loadServiceCatalog(client);
     const resources = await loadResourceCatalog(client);
@@ -237,7 +263,7 @@ export async function createRequest(
       contactValue: input.contactValue,
       comment: input.comment ?? null,
       payload: input.payload ?? {},
-      consentVersion: input.consentVersion,
+      consentVersion,
       serviceId,
       resourceId: resource?.id ?? null,
       desiredStartAt,
@@ -277,6 +303,7 @@ export async function createRequest(
         source: request.source,
         formType: request.formType,
         status: request.status,
+        consentVersion: request.consentVersion,
         serviceId: request.serviceId,
         resourceId: request.resourceId,
         desiredStartAt: request.desiredStartAt,
@@ -314,7 +341,7 @@ export async function createRequest(
     // целиком; читаем победителя и ведём себя как при обычном повторе.
     const existing = await findIdempotencyRecord(pool, { scope, key });
     if (!existing) throw error;
-    if (existing.request_hash !== requestHash) throw idempotencyConflict();
+    if (!sameRequestHash(existing, input, requestHash)) throw idempotencyConflict();
     return { request: mapRequest(existing), created: false };
   }
 }

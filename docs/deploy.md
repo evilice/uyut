@@ -491,7 +491,7 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
    | `apps/api/**`, `apps/worker/**`, `package.json`, `package-lock.json`, `Dockerfile` | пересобрать `app` и `worker` |
    | `packages/core/**` | пересобрать образ, пересоздать `app`/`worker`, применить миграции |
    | `packages/max/**` | пересобрать образ и пересоздать `app`/`worker` |
-   | `apps/web/index.html`, `apps/web/assets/**`, `apps/web/privacy.html`, `apps/web/consent.html`, `apps/web/user-agreement.html` | пересобрать `app` |
+   | `apps/web/index.html`, `apps/web/assets/**`, `apps/web/privacy.html`, `apps/web/consent.html`, `apps/web/consent-*.html`, `apps/web/user-agreement.html` | пересобрать `app` |
    | `deploy/postgres/**` | пересоздать `db` (init-скрипт — только на пустом томе) |
    | `deploy/nginx.conf`, `docker-compose.yml` | пересоздать `nginx` (и `app`/`worker`/`db`, если менялись env/образ) |
    | только `.env` | пересоздать `app` и `worker` (и `db`, если менялись `POSTGRES_*`) |
@@ -608,8 +608,13 @@ staging-страницы. Только после этого — production.
    ошибки API, статика.
 6. Отправить тестовое событие в **канал руководителя** и убедиться, что оно
    пришло.
-7. Юридические тексты `apps/web/privacy.html`/`apps/web/consent.html` подтверждены владельцем
-   2026-11-29; они описывают передачу через MAX.
+7. Юридические тексты `apps/web/privacy.html`/`consent.html`/`user-agreement.html`
+   подтверждены владельцем 2026-12-06 (US-24/T-01, версия `2026-12-06`): они
+   описывают хранение заявок в PostgreSQL на VDS в РФ, сроки и передачу
+   уведомления через MAX. Архивные редакции — `consent-<version>.html`.
+   **Публиковать тексты можно только после выката US-24/T-02** (автоматический
+   retention) и T-03 (отзыв/удаление): до этого сроки в текстах остаются
+   заявленными, а не автоматическими.
 
 ## Мониторинг и логи
 

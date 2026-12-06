@@ -3,10 +3,8 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  CURRENT_CONSENT_VERSION,
-  normalizeRequest,
-} from '../src/domain/request-contract.js';
+import { normalizeRequest } from '../src/domain/request-contract.js';
+import { ACTIVE_CONSENT_VERSION } from './helpers/consent.js';
 import { createTestPool, resetAndMigrate, withRollback } from './helpers/db.js';
 
 const pool = createTestPool();
@@ -29,8 +27,7 @@ const booking = () => ({
   personalDataConsent: 'Да',
 });
 
-const normalize = (data) =>
-  normalizeRequest(data, { now: NOW, consentVersion: CURRENT_CONSENT_VERSION });
+const normalize = (data) => normalizeRequest(data, { now: NOW });
 
 async function insertValue(client, value) {
   const { rows } = await client.query(
@@ -52,7 +49,7 @@ async function insertValue(client, value) {
       value.contactValue,
       value.comment,
       JSON.stringify(value.payload),
-      value.consentVersion,
+      ACTIVE_CONSENT_VERSION,
       value.serviceId,
       null,
       value.desiredStartAt,
@@ -78,7 +75,7 @@ test('нормализованная заявка вставляется в requ
     assert.equal(request.client_name, 'Анна');
     assert.equal(request.contact_type, 'phone');
     assert.equal(request.contact_value, '+7 (908) 540-38-88');
-    assert.equal(request.consent_version, CURRENT_CONSENT_VERSION);
+    assert.equal(request.consent_version, ACTIVE_CONSENT_VERSION);
     assert.equal(request.people, 2);
     assert.equal(request.desired_start_at.toISOString(), '2026-12-05T08:00:00.000Z');
     assert.deepEqual(request.payload, result.value.payload);

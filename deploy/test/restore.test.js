@@ -149,7 +149,7 @@ test(
       composeFile,
       'uyut',
       `INSERT INTO requests (source, form_type, client_name, contact_type, contact_value, consent_version)
-         VALUES ('site', 'booking', 'Тестовый клиент', 'phone', '+79990000000', 'test-consent-1');
+         VALUES ('site', 'booking', 'Тестовый клиент', 'phone', '+79990000000', '2026-11-29');
        INSERT INTO request_status_history (request_id, to_status, actor, source)
          SELECT id, 'new', 'site', 'site' FROM requests;
        INSERT INTO audit_events (actor, source, action, entity_type)
@@ -183,6 +183,8 @@ test(
     assert.equal(report.smoke.schema_migrations, migrationCount);
     assert.equal(report.smoke.requests, 1);
     assert.equal(report.smoke.request_status_history, 1);
+    assert.equal(report.smoke.consent_versions_present, 1);
+    assert.equal(report.smoke.consent_versions, 2);
     assert.equal(report.smoke.audit_events, 1);
     assert.equal(report.smoke.outbox_events, 1);
     assert.equal(report.smoke.last_request_number, 1);
@@ -358,5 +360,30 @@ test(
       [],
       'расшифрованные дампы удалены после сбоев',
     );
+
+    // 12. Бэкап со схемой до 0009: таблицы consent_versions в нём нет.
+    // Новый restore.sh обязан восстановить его, а smoke — показать отсутствие,
+    // а не упасть на 42P01: старые бэкапы хранятся 30 дней.
+    const oldSchema = psql(
+      project,
+      composeFile,
+      'uyut',
+      `DROP TABLE consent_versions CASCADE;
+       DELETE FROM schema_migrations WHERE version = '9';`,
+    );
+    assert.equal(oldSchema.status, 0, `schema до 0009: ${oldSchema.stderr}`);
+    const oldBackupRun = run('bash', [BACKUP_SCRIPT], { env: scriptEnv, timeout: 120_000 });
+    assert.equal(oldBackupRun.status, 0, `backup.sh (old schema): ${oldBackupRun.stderr}`);
+    const oldDump = fs.readdirSync(backupDir)
+      .filter((name) => name.endsWith('.dump.enc')).sort().pop();
+    const oldRestore = run('bash', [RESTORE_SCRIPT, path.join(backupDir, oldDump)], {
+      env: scriptEnv,
+      timeout: 180_000,
+    });
+    assert.equal(oldRestore.status, 0, `restore.sh (old schema): ${oldRestore.stderr}`);
+    const oldReport = readJson(reportFile);
+    assert.equal(oldReport.status, 'ok');
+    assert.equal(oldReport.smoke.consent_versions_present, 0);
+    assert.equal(oldReport.smoke.consent_versions, null);
   },
 );

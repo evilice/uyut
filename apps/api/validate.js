@@ -3,7 +3,6 @@
 // ответа/исключения `/api/feedback`: те же тексты, `field` и `status=422`.
 // Возвращается нормализованное значение контракта: его сохраняет createRequest.
 import {
-  CURRENT_CONSENT_VERSION,
   REQUEST_ERROR,
   RequestContractError,
   isEmail,
@@ -51,13 +50,9 @@ function withoutInternalFields(data) {
   return copy;
 }
 
-export function validatePayload(
-  data,
-  { now = new Date(), consentVersion = CURRENT_CONSENT_VERSION } = {},
-) {
+export function validatePayload(data, { now = new Date() } = {}) {
   const result = normalizeRequest(withoutInternalFields(data), {
     now,
-    consentVersion,
     source: 'site',
   });
   if (result.ok) return result.value;

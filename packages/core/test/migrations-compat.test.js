@@ -10,10 +10,7 @@ import { copyFile, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import {
-  CURRENT_CONSENT_VERSION,
-  normalizeRequest,
-} from '../src/domain/request-contract.js';
+import { normalizeRequest } from '../src/domain/request-contract.js';
 import { createRequest, transitionRequest } from '../src/services/requests.js';
 import { processOutboxBatch } from '../src/services/outbox-worker.js';
 import { getReadiness } from '../src/services/readiness.js';
@@ -45,7 +42,7 @@ after(async () => {
 function requestValue(overrides = {}) {
   const normalized = normalizeRequest(
     { ...RAW, ...overrides },
-    { now: NOW, consentVersion: CURRENT_CONSENT_VERSION, source: 'site' },
+    { now: NOW, source: 'site' },
   );
   assert.equal(normalized.ok, true, `нормализация не прошла: ${normalized.code}`);
   return normalized.value;

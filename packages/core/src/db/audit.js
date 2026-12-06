@@ -43,6 +43,7 @@ const REQUEST_FIELDS = new Set([
   'status',
   'source',
   'formType',
+  'consentVersion',
   'serviceId',
   'resourceId',
   'desiredStartAt',

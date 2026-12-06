@@ -45,8 +45,13 @@ User Stories и правила декомпозиции. Декомпозици�
   `http → https`, `www → apex`, HTTP/2, ACME-челлендж, API по TLS.
 - MAX проверен локально с реальным токеном (`max:check`, 2026-11-29): бот
   видит канал, `is_admin: true`.
-- Юридические тексты `apps/web/privacy.html`/`apps/web/consent.html` подтверждены владельцем
-  2026-11-29 и описывают передачу заявки через приватный канал MAX.
+- Юридические тексты `apps/web/privacy.html`/`consent.html`/`user-agreement.html`
+  обновлены под R1 (US-24/T-01, редакция 2026-12-06): хранение заявок в
+  PostgreSQL на VDS в РФ, сроки хранения, права и отзыв согласия. Редакции
+  сохранены в `apps/web/consent-2026-11-29.html` и `consent-2026-12-06.html`.
+- Реестр версий согласия `consent_versions` (US-24/T-01): append-only,
+  активна последняя утверждённая редакция; заявка сохраняет версию, которая
+  была активна в момент создания. Версия выбирается сервером, а не формой.
 - Production-cutover на VDS: nginx проксирует в Node; для включения HTTPS
   выполнить `deploy/init-letsencrypt.sh` (Let's Encrypt), продление — cron с
   `deploy/renew-cert.sh`. Перед выдачей DNS должен указывать на VDS:
@@ -107,6 +112,7 @@ User Stories и правила декомпозиции. Декомпозици�
 |---|---|
 | `apps/web/index.html` | Лендинг: каталог, карточки, диалоги, форма заявки |
 | `apps/web/privacy.html`, `apps/web/consent.html`, `apps/web/user-agreement.html` | Юридические страницы |
+| `apps/web/consent-<version>.html` | Неизменяемые копии редакций согласия для реестра `consent_versions` |
 | `apps/web/assets/css/styles.css`, `apps/web/assets/js/main.js` | Стили и поведение страницы |
 | `apps/web/assets/js/catalog.js`, `images.js` | Автогенераты, руками не править |
 | `content/workshops.json` | Источник текстов, цен и тегов каталога |

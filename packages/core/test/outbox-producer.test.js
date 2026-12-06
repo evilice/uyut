@@ -7,10 +7,7 @@ import { appendAudit } from '../src/db/audit.js';
 import { enqueueOutbox } from '../src/db/outbox.js';
 import { withTransaction } from '../src/db/pool.js';
 import { insertRequest, insertStatusHistory } from '../src/db/requests.js';
-import {
-  CURRENT_CONSENT_VERSION,
-  normalizeRequest,
-} from '../src/domain/request-contract.js';
+import { normalizeRequest } from '../src/domain/request-contract.js';
 import { createRequest, transitionRequest } from '../src/services/requests.js';
 import { getOutboxStats } from '../src/services/outbox.js';
 import { createTestPool, resetAndMigrate } from './helpers/db.js';
@@ -40,7 +37,7 @@ after(async () => {
 function requestValue(overrides = {}) {
   const normalized = normalizeRequest(
     { ...RAW, ...overrides },
-    { now: CREATED_AT, consentVersion: CURRENT_CONSENT_VERSION, source: 'site' },
+    { now: CREATED_AT, source: 'site' },
   );
   assert.equal(normalized.ok, true, `нормализация не прошла: ${normalized.code}`);
   return normalized.value;
@@ -381,7 +378,8 @@ test('изменение заявки, аудит и outbox откатывают
           contactValue: '+7 (908) 540-38-88',
           comment: null,
           payload: {},
-          consentVersion: CURRENT_CONSENT_VERSION,
+          // Прямой INSERT: версия должна быть в реестре (FK, миграция 0009).
+          consentVersion: '2026-11-29',
           serviceId: null,
           resourceId: null,
           desiredStartAt: null,

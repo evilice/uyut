@@ -27,7 +27,8 @@ async function insertRequest(client, overrides = {}) {
     contactValue: '+79085403888',
     comment: null,
     payload: '{}',
-    consentVersion: '2026-12-02',
+    // Версия из реестра (миграция 0009): FK не пропустит произвольную строку.
+    consentVersion: '2026-11-29',
     serviceId: null,
     resourceId: null,
     desiredStartAt: null,
@@ -224,7 +225,7 @@ test('номера заявок уникальны и не меняются', as
           `INSERT INTO requests (
              number, source, form_type, client_name, contact_type,
              contact_value, consent_version
-           ) VALUES (999, 'site', 'booking', 'Анна', 'phone', '+79085403888', '2026-12-02')`,
+           ) VALUES (999, 'site', 'booking', 'Анна', 'phone', '+79085403888', '2026-11-29')`,
         ),
       /non-DEFAULT|GENERATED ALWAYS/,
     );

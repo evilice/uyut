@@ -289,6 +289,11 @@ export function createHandler({ config, maxClient, createRequest, logger = conso
         if (err.status === 409) {
           return sendJson(res, 409, { success: false, message: MSG.conflict });
         }
+        // Нет активной версии согласия — конфигурация, а не данные клиента:
+        // заявку можно безопасно повторить после исправления.
+        if (err.status === 503) {
+          return sendJson(res, 503, { success: false, message: MSG.delivery });
+        }
         const body = { success: false, message: MSG.bad };
         if (err.field) body.field = err.field;
         return sendJson(res, err.status, body);

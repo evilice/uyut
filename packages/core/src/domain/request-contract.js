@@ -26,7 +26,6 @@ export const REQUEST_ERROR = Object.freeze({
   SOURCE_INVALID: 'source_invalid',
   FORM_TYPE_INVALID: 'form_type_invalid',
   CONSENT_REQUIRED: 'consent_required',
-  CONSENT_VERSION_REQUIRED: 'consent_version_required',
   NAME_REQUIRED: 'name_required',
   NAME_TOO_LONG: 'name_too_long',
   CONTACT_INVALID: 'contact_invalid',
@@ -74,16 +73,14 @@ export const EVENT_FORMATS = Object.freeze([
   'Выездной мастер-класс',
 ]);
 
-// Версия текста согласия для старой формы, которая ещё не передаёт её полем.
-// Новый API обязан передать версию явно; US-24/T-01 заменит константу
-// реестром `consent_versions`.
-export const CURRENT_CONSENT_VERSION = '2026-11-29';
+// Версию текста согласия контракт не выбирает и из формы не принимает: её
+// определяет сервер по реестру `consent_versions` в момент сохранения заявки
+// (US-24/T-01, services/requests.js).
 
 const MESSAGES = Object.freeze({
   sourceInvalid: 'Некорректный источник заявки.',
   formType: 'Выберите тип заявки.',
   consent: 'Необходимо согласие на обработку персональных данных.',
-  consentVersion: 'Не указана версия согласия.',
   name: 'Укажите имя.',
   contact: 'Выберите способ связи.',
   phoneRequired: 'Укажите телефон.',
@@ -305,7 +302,7 @@ export function resolveResourceReference(reference, resources = []) {
   };
 }
 
-function buildValue(data, { now, source, consentVersion, services }) {
+function buildValue(data, { now, source, services }) {
   if (!REQUEST_SOURCES.includes(source)) {
     fail(REQUEST_ERROR.SOURCE_INVALID, 'source', MESSAGES.sourceInvalid);
   }
@@ -316,11 +313,6 @@ function buildValue(data, { now, source, consentVersion, services }) {
   }
   if (readRaw(data, 'personalDataConsent') !== 'Да') {
     fail(REQUEST_ERROR.CONSENT_REQUIRED, 'personalDataConsent', MESSAGES.consent);
-  }
-
-  const version = readRaw({ consentVersion }, 'consentVersion');
-  if (version === '') {
-    fail(REQUEST_ERROR.CONSENT_VERSION_REQUIRED, 'consentVersion', MESSAGES.consentVersion);
   }
 
   let contactLabel = readRaw(data, 'contact');
@@ -444,7 +436,6 @@ function buildValue(data, { now, source, consentVersion, services }) {
     contactType,
     contactValue: contactType === 'email' ? email : phone,
     comment,
-    consentVersion: version,
     serviceId: service?.id ?? null,
     serviceSlug: service?.slug ?? null,
     serviceRef: serviceRef === '' ? null : serviceRef,
@@ -461,7 +452,6 @@ function buildValue(data, { now, source, consentVersion, services }) {
 export function normalizeRequest(input, {
   now = new Date(),
   source = 'site',
-  consentVersion,
   services = [],
 } = {}) {
   const data = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
@@ -475,7 +465,7 @@ export function normalizeRequest(input, {
   try {
     return {
       ok: true,
-      value: buildValue(data, { now, source, consentVersion, services }),
+      value: buildValue(data, { now, source, services }),
     };
   } catch (error) {
     if (error instanceof RequestContractError) {

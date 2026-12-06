@@ -136,7 +136,8 @@ SMOKE_JSON="null"
 
 smoke_json() {
   local keys=(schema_migrations requests request_status_history idempotency_keys
-    audit_events outbox_events resources services last_request_number bookings_present)
+    consent_versions consent_versions_present audit_events outbox_events resources
+    services last_request_number bookings_present)
   local out="{" first=1 key value
   for key in "${keys[@]}"; do
     value="${SMOKE[$key]:-}"
@@ -430,6 +431,9 @@ SELECT 'schema_migrations', count(*) FROM schema_migrations;
 SELECT 'requests', count(*) FROM requests;
 SELECT 'request_status_history', count(*) FROM request_status_history;
 SELECT 'idempotency_keys', count(*) FROM idempotency_keys;
+-- consent_versions появился в 0009: старые бэкапы его не содержат, поэтому
+-- сначала проверяем наличие, а count читаем отдельно (см. ниже).
+SELECT 'consent_versions_present', (to_regclass('public.consent_versions') IS NOT NULL)::int;
 SELECT 'audit_events', count(*) FROM audit_events;
 SELECT 'outbox_events', count(*) FROM outbox_events;
 SELECT 'resources', count(*) FROM resources;
@@ -456,6 +460,20 @@ if [ "${SMOKE[bookings_present]:-0}" = "1" ]; then
     ERROR_CODE="smoke"
     exit 1
   }
+fi
+if [ "${SMOKE[consent_versions_present]:-0}" = "1" ]; then
+  SMOKE[consent_versions]="$(printf "SELECT count(*) FROM consent_versions;\n" | compose exec -T "$PG_SERVICE" sh -c \
+    'PGPASSWORD="${POSTGRES_PASSWORD:-}" exec psql \
+      --username="$POSTGRES_USER" --dbname="$1" --no-password \
+      -v ON_ERROR_STOP=1 -tA' _ "$RESTORE_DB")" || {
+    ERROR_CODE="smoke"
+    exit 1
+  }
+  if [ "${SMOKE[consent_versions]:-0}" -lt 1 ]; then
+    ERROR_CODE="smoke"
+    echo "restore: consent_versions пуст — приём заявок не сможет сохранить версию согласия." >&2
+    exit 1
+  fi
 fi
 if [ "${SMOKE[schema_migrations]:-0}" -lt 1 ]; then
   ERROR_CODE="smoke"
@@ -487,5 +505,5 @@ fi
 
 DONE=1
 trap - EXIT
-echo "restore: ok file=$BACKUP_NAME age=${BACKUP_AGE}s duration=${DURATION}s rto_ok=$RTO_OK requests=${SMOKE[requests]} outbox=${SMOKE[outbox_events]} db=$RESTORE_DB (удалена)"
+echo "restore: ok file=$BACKUP_NAME age=${BACKUP_AGE}s duration=${DURATION}s rto_ok=$RTO_OK requests=${SMOKE[requests]} outbox=${SMOKE[outbox_events]} consent=${SMOKE[consent_versions]:-none} db=$RESTORE_DB (удалена)"
 exit 0

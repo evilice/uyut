@@ -12,7 +12,6 @@ const INPUT = {
   clientName: 'Анна',
   contactType: 'phone',
   contactValue: '+7 (908) 540-38-88',
-  consentVersion: '2026-11-29',
   desiredStartAt: null,
   people: 1,
   payload: {},
@@ -38,6 +37,14 @@ test('request_hash не зависит от порядка ключей и се�
     hashRequest({ ...base, payload: { name: 'Анна' } }),
     hashRequest({ ...base, payload: { name: 'Мария' } }),
     'подмена данных под тем же ключом должна отличаться',
+  );
+
+  // Старый формат (до US-24/T-01) включал версию согласия — нужен для
+  // проверки ключей, созданных до выката.
+  assert.notEqual(
+    hashRequest(INPUT),
+    hashRequest(INPUT, { consentVersion: '2026-11-29' }),
+    'старый формат хеша отличается от нового',
   );
 });
 

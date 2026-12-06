@@ -16,10 +16,7 @@ import { recordWorkerHeartbeat } from '../src/services/heartbeat.js';
 import { collectMetrics, renderPrometheus } from '../src/services/metrics.js';
 import { processOutboxBatch } from '../src/services/outbox-worker.js';
 import { createRequest } from '../src/services/requests.js';
-import {
-  CURRENT_CONSENT_VERSION,
-  normalizeRequest,
-} from '../src/domain/request-contract.js';
+import { normalizeRequest } from '../src/domain/request-contract.js';
 import { createTestPool, resetAndMigrate } from './helpers/db.js';
 
 const pool = createTestPool();
@@ -159,7 +156,7 @@ test('ПДн заявки не попадают в метрики и ренде�
       comment: 'Хотим впервые',
       personalDataConsent: 'Да',
     },
-    { now: new Date(), consentVersion: CURRENT_CONSENT_VERSION, source: 'site' },
+    { now: new Date(), source: 'site' },
   );
   assert.equal(normalized.ok, true);
   await createRequest(normalized.value, { pool, idempotencyKey: 'metrics-pii' });
