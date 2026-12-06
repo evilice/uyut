@@ -63,6 +63,34 @@ function psql(project, composeFile, db, sql) {
   );
 }
 
+test('restore: безопасный stderr не пропускает DETAIL и значения строк', () => {
+  const fixture = path.join(os.tmpdir(), `uyut-restore-stderr-${process.pid}-${randomBytes(3).toString('hex')}.log`);
+  fs.writeFileSync(fixture, [
+    'pg_restore: error: could not execute query: ERROR: duplicate key value violates unique constraint "requests_contact_key"',
+    'pg_restore: error: COPY failed for table "requests": ERROR: invalid input syntax: "+79990000000"',
+    'DETAIL:  Key (contact_value)=(+79990000000) already exists.',
+    'COMMAND:  INSERT INTO requests (contact_value) VALUES (\'+79990000000\');',
+    'psql: error: connection to server at "db" failed: Connection refused',
+    'service "db" is not running',
+  ].join('\n') + '\n');
+  const result = run('bash', [
+    '-c', 'source "$1"; restore_safe_stderr "$2"',
+    'bash',
+    path.join(ROOT, 'deploy/lib/restore-stderr.sh'),
+    fixture,
+  ]);
+  fs.rmSync(fixture, { force: true });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /pg_restore: error: could not execute query/);
+  assert.match(result.stdout, /pg_restore: error: COPY failed for table "requests"/);
+  assert.match(result.stdout, /psql: error: connection/);
+  assert.match(result.stdout, /service "db" is not running/);
+  assert.equal(result.stdout.includes('+79990000000'), false, 'телефон не попал в фильтр');
+  assert.equal(result.stdout.includes('DETAIL'), false, 'DETAIL отброшен');
+  assert.equal(result.stdout.includes('COMMAND'), false, 'COMMAND отброшен');
+  assert.equal(result.stdout.includes('INSERT'), false, 'SQL не попал в фильтр');
+});
+
 test(
   'восстановление: backup → restore во временную БД, smoke, отчёт и ошибки',
   // В CI не пропускаем молча: если Docker/coreutils нет — шаг должен упасть.
@@ -245,6 +273,62 @@ test(
     assert.equal(latest.status, 0, `restore.sh (latest): ${latest.stderr}`);
     assert.equal(readJson(reportFile).backup_file, newer);
 
+    // 2b. stderr восстановления не пропускает значения строк. View с
+    //     функцией, падающей на значении, проверяет и фильтр, и debug-режим.
+    const piiMarker = '+79990000000';
+    const piiSetup = psql(
+      project,
+      composeFile,
+      'uyut',
+      `ALTER TABLE schema_migrations RENAME TO schema_migrations_real;
+       CREATE FUNCTION pii_probe(v text) RETURNS boolean LANGUAGE plpgsql AS $$
+       BEGIN RAISE EXCEPTION 'probe +79990000000'; RETURN true; END $$;
+       CREATE VIEW schema_migrations AS
+         SELECT * FROM schema_migrations_real WHERE pii_probe(version);`,
+    );
+    assert.equal(piiSetup.status, 0, `pii setup: ${piiSetup.stderr}`);
+    const dumpsBeforePii = new Set(
+      fs.readdirSync(backupDir).filter((name) => name.endsWith('.dump.enc')),
+    );
+    const piiBackup = run('bash', [BACKUP_SCRIPT], { env: scriptEnv, timeout: 120_000 });
+    assert.equal(piiBackup.status, 0, `backup.sh (pii): ${piiBackup.stderr}`);
+    const newPiiDumps = fs.readdirSync(backupDir)
+      .filter((name) => name.endsWith('.dump.enc') && !dumpsBeforePii.has(name));
+    assert.equal(newPiiDumps.length, 1, 'PII-бэкап создан');
+    const piiDump = path.join(backupDir, newPiiDumps[0]);
+    const piiTeardown = psql(
+      project,
+      composeFile,
+      'uyut',
+      `DROP VIEW schema_migrations;
+       DROP FUNCTION pii_probe(text);
+       ALTER TABLE schema_migrations_real RENAME TO schema_migrations;`,
+    );
+    assert.equal(piiTeardown.status, 0, `pii teardown: ${piiTeardown.stderr}`);
+
+    const piiRestore = run('bash', [RESTORE_SCRIPT, piiDump], { env: scriptEnv, timeout: 180_000 });
+    assert.notEqual(piiRestore.status, 0);
+    assert.ok(['restore', 'smoke'].includes(readJson(reportFile).error));
+    assert.equal(piiRestore.stderr.includes(piiMarker), false, 'телефон не попал в фильтр');
+
+    const piiDebug = run('bash', [RESTORE_SCRIPT, piiDump], {
+      env: { ...scriptEnv, RESTORE_DEBUG: '1' },
+      timeout: 180_000,
+    });
+    assert.notEqual(piiDebug.status, 0);
+    assert.equal(piiDebug.stderr.includes(piiMarker), true, 'RESTORE_DEBUG показывает полный stderr');
+
+    const debugEnv = path.join(tmp, 'debug.env');
+    fs.writeFileSync(debugEnv, 'RESTORE_DEBUG=1\n');
+    const piiEnvDebug = run('bash', [RESTORE_SCRIPT, piiDump], {
+      env: { ...scriptEnv, BACKUP_ENV_FILE: debugEnv },
+      timeout: 180_000,
+    });
+    assert.notEqual(piiEnvDebug.status, 0);
+    assert.equal(piiEnvDebug.stderr.includes(piiMarker), false, 'RESTORE_DEBUG из .env игнорируется');
+    fs.rmSync(piiDump);
+    fs.rmSync(`${piiDump}.json`);
+
     // 3. Повреждённый файл: sha256 не совпадает с метаданными.
     const corrupt = path.join(backupDir, 'uyut-20000101T000000Z-0.dump.enc');
     fs.copyFileSync(dumpFile, corrupt);
@@ -324,6 +408,33 @@ test(
     assert.notEqual(badLimit.status, 0);
     assert.equal(readJson(reportFile).error, 'bad_age_limit');
 
+    // 8b. Верхние границы лимитов: не переполняют bash-арифметику и не
+    //     превращаются в отрицательные значения.
+    const overAge = run('bash', [RESTORE_SCRIPT], {
+      env: { ...scriptEnv, RESTORE_MAX_AGE_HOURS: '876001' },
+      timeout: 60_000,
+    });
+    assert.notEqual(overAge.status, 0);
+    assert.equal(readJson(reportFile).error, 'bad_age_limit');
+    const hugeAge = run('bash', [RESTORE_SCRIPT], {
+      env: { ...scriptEnv, RESTORE_MAX_AGE_HOURS: '18446744073709551616' },
+      timeout: 60_000,
+    });
+    assert.notEqual(hugeAge.status, 0);
+    assert.equal(readJson(reportFile).error, 'bad_age_limit');
+    const overRto = run('bash', [RESTORE_SCRIPT], {
+      env: { ...scriptEnv, RESTORE_RTO_SECONDS: '31536001' },
+      timeout: 60_000,
+    });
+    assert.notEqual(overRto.status, 0);
+    assert.equal(readJson(reportFile).error, 'bad_rto');
+    const hugeRto = run('bash', [RESTORE_SCRIPT], {
+      env: { ...scriptEnv, RESTORE_RTO_SECONDS: '18446744073709551616' },
+      timeout: 60_000,
+    });
+    assert.notEqual(hugeRto.status, 0);
+    assert.equal(readJson(reportFile).error, 'bad_rto');
+
     // 9. Параллельный запуск блокируется и не трогает отчёт.
     const reportBeforeLock = fs.readFileSync(reportFile, 'utf8');
     const holder = spawn('flock', [path.join(backupDir, '.restore.lock'), 'sleep', '2'], {
@@ -344,6 +455,11 @@ test(
     const failedReport = readJson(reportFile);
     assert.equal(failedReport.status, 'failed');
     assert.equal(failedReport.error, 'verify', 'ошибка на проверке архива в остановленном контейнере');
+    assert.match(
+      dbDown.stderr,
+      /service "db" is not running|Cannot connect to the Docker daemon|Error response from daemon/,
+      'ошибка Docker видна в логе',
+    );
     assert.match(fs.readFileSync(metricsFile, 'utf8'), /uyut_restore_last_run_success 0/);
     const start = compose(project, composeFile, ['start', 'db'], { timeout: 60_000 });
     assert.equal(start.status, 0);
@@ -363,6 +479,28 @@ test(
       [],
       'расшифрованные дампы удалены после сбоев',
     );
+
+    // 11b. Сбой записи метрики не дублирует историю: успешный отчёт «ok» не
+    //      должен остаться в журнале рядом со вторым «failed» за один запуск.
+    const historyBeforeMetricsFailure = fs.readFileSync(historyFile, 'utf8').trim().split('\n').length;
+    // Невалидный режим валит chmod уже после записи файла: проверяем и
+    // единственную строку истории, и удаление старой success-метрики.
+    const metricsFailure = run('bash', [RESTORE_SCRIPT, dumpFile], {
+      env: { ...scriptEnv, RESTORE_METRICS_MODE: 'bad-mode' },
+      timeout: 180_000,
+    });
+    assert.notEqual(metricsFailure.status, 0);
+    const metricsFailureReport = readJson(reportFile);
+    assert.equal(metricsFailureReport.status, 'failed');
+    assert.equal(metricsFailureReport.error, 'metrics');
+    assert.equal(fs.existsSync(metricsFile), false, 'старая success-метрика удалена');
+    const historyAfterMetricsFailure = fs.readFileSync(historyFile, 'utf8').trim().split('\n');
+    assert.equal(
+      historyAfterMetricsFailure.length,
+      historyBeforeMetricsFailure + 1,
+      'сбой метрики добавил ровно одну строку истории',
+    );
+    assert.equal(JSON.parse(historyAfterMetricsFailure.at(-1)).error, 'metrics');
 
     // 12. Бэкап со старой схемой (до 0009/0010): нет consent_versions,
     // retention_policy и retention_state. Новый restore.sh обязан

@@ -26,14 +26,20 @@
 # backup.sh):
 #   RESTORE_BACKUP_FILE      файл бэкапа; аргумент $1 важнее
 #   RESTORE_MAX_AGE_HOURS    24; 0 — без ограничения (восстановление старого
-#                            бэкапа при инциденте). Читается только из
-#                            env/cron, не из .env: ослабление проверки не
-#                            должно закрепляться в общей конфигурации.
-#   RESTORE_RTO_SECONDS      14400 (4 часа) — порог фиксации в отчёте
+#                            бэкапа при инциденте), диапазон 0..876000.
+#                            Читается только из env/cron, не из .env:
+#                            ослабление проверки не должно закрепляться в
+#                            общей конфигурации.
+#   RESTORE_RTO_SECONDS      14400 (4 часа) — порог фиксации в отчёте,
+#                            диапазон 1..31536000.
 #   RESTORE_REPORT_FILE      $BACKUP_DIR/last-restore.json
 #   RESTORE_HISTORY_FILE     $BACKUP_DIR/restore-history.jsonl
 #   RESTORE_METRICS_FILE     $BACKUP_DIR/restore.prom
 #   RESTORE_METRICS_MODE     600; для textfile collector — 644 и путь вне 700
+#   RESTORE_DEBUG            0; 1 — печатать первые 80 строк stderr
+#                            pg_restore/psql. Может содержать ПДн: только для
+#                            ручного разбора, не для cron. Читается только из
+#                            env/cron.
 #
 # Ошибка восстановления — блокирующий инцидент: ненулевой код возврата,
 # status failed в отчёте и метрике. Разбор — по docs/restore-runbook.md.
@@ -92,6 +98,31 @@ json_escape() {
   value="${value//$'\r'/\\r}"
   value="${value//$'\t'/\\t}"
   printf '%s' "$value"
+}
+
+trim_leading_zeros() {
+  local value="$1"
+  value="${value#"${value%%[!0]*}"}"
+  printf '%s' "${value:-0}"
+}
+
+# stderr pg_restore/psql может содержать значения строк (ПДн), поэтому в общий
+# лог попадает только безопасный технический фрагмент. Первые 80 строк — лишь
+# при RESTORE_DEBUG=1 (ручной разбор, не cron).
+log_restore_stderr() {
+  local file="$1" label="$2" safe
+  [ -s "$file" ] || return 0
+  if [ "${RESTORE_DEBUG:-0}" = "1" ]; then
+    echo "restore: $label — первые 80 строк stderr (RESTORE_DEBUG=1):" >&2
+    sed -n '1,80p' "$file" >&2 || true
+    return 0
+  fi
+  safe="$(restore_safe_stderr "$file")"
+  if [ -n "$safe" ]; then
+    printf 'restore: %s — безопасный фрагмент stderr:\n%s\n' "$label" "$safe" >&2
+  else
+    echo "restore: $label — ошибка без безопасного текста (stderr: RESTORE_DEBUG=1)." >&2
+  fi
 }
 
 compose() {
@@ -249,10 +280,22 @@ on_error() {
   fi
   if [ -n "$TMP_DIR" ]; then rm -rf -- "$TMP_DIR" || true; fi
   write_report "failed" "$code" "$ERROR_CODE" || true
-  write_metrics 0 "$code" || true
+  if ! write_metrics 0 "$code"; then
+    # Не оставляем старую success-метрику: иначе алерт молчит. Если каталог
+    # неwritable, удалить файл не получится (TD-043).
+    rm -f -- "$METRICS_FILE" || true
+  fi
   echo "restore: FAILED code=$code error=$ERROR_CODE duration=${DURATION}s" >&2
 }
 trap on_error EXIT
+
+# Фильтр stderr нужен только после установки trap: при отсутствии файла
+# отчёт об ошибке всё равно должен записаться.
+if ! . "$PROJECT_ROOT/deploy/lib/restore-stderr.sh"; then
+  ERROR_CODE="missing_lib"
+  echo "restore: нет $PROJECT_ROOT/deploy/lib/restore-stderr.sh." >&2
+  exit 1
+fi
 
 case "$MAX_AGE_HOURS" in
   ''|*[!0-9]*)
@@ -261,7 +304,12 @@ case "$MAX_AGE_HOURS" in
     exit 1
     ;;
 esac
-MAX_AGE_HOURS=$(( 10#$MAX_AGE_HOURS ))
+MAX_AGE_HOURS="$(trim_leading_zeros "$MAX_AGE_HOURS")"
+if [ "${#MAX_AGE_HOURS}" -gt 6 ] || [ "$MAX_AGE_HOURS" -gt 876000 ]; then
+  ERROR_CODE="bad_age_limit"
+  echo "restore: RESTORE_MAX_AGE_HOURS вне диапазона 0..876000 (100 лет)." >&2
+  exit 1
+fi
 case "$RTO_SECONDS" in
   ''|*[!0-9]*)
     ERROR_CODE="bad_rto"
@@ -269,14 +317,19 @@ case "$RTO_SECONDS" in
     exit 1
     ;;
 esac
-RTO_SECONDS=$(( 10#$RTO_SECONDS ))
+RTO_SECONDS="$(trim_leading_zeros "$RTO_SECONDS")"
+if [ "${#RTO_SECONDS}" -gt 8 ] || [ "$RTO_SECONDS" -gt 31536000 ]; then
+  ERROR_CODE="bad_rto"
+  echo "restore: RESTORE_RTO_SECONDS вне диапазона 1..31536000 (1 год)." >&2
+  exit 1
+fi
 if [ "$RTO_SECONDS" -lt 1 ]; then
   ERROR_CODE="bad_rto"
   echo "restore: RESTORE_RTO_SECONDS должен быть целым числом ≥ 1." >&2
   exit 1
 fi
 
-for tool in flock openssl docker find stat sha256sum awk sed head tail mktemp tr sort; do
+for tool in flock openssl docker find stat sha256sum awk grep sed head tail mktemp tr sort; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     ERROR_CODE="missing_tool"
     echo "restore: не найдена команда $tool." >&2
@@ -399,6 +452,8 @@ if ! decrypt_stream < "$BACKUP_FILE" > "$PLAIN_DUMP"; then
   echo "restore: не удалось расшифровать бэкап (неверный ключ или повреждение)." >&2
   exit 1
 fi
+# Оглавление архива не содержит значений строк, поэтому stderr не фильтруем:
+# ошибки Docker и формата архива важны для диагностики.
 if ! compose exec -T "$PG_SERVICE" pg_restore --list < "$PLAIN_DUMP" >/dev/null; then
   ERROR_CODE="verify"
   echo "restore: расшифрованный архив не читается pg_restore." >&2
@@ -419,8 +474,10 @@ DB_CREATED=1
 if ! compose exec -T "$PG_SERVICE" sh -c \
   'PGPASSWORD="${POSTGRES_PASSWORD:-}" exec pg_restore \
     --username="$POSTGRES_USER" --dbname="$1" --no-password \
-    --exit-on-error --no-owner --no-acl' _ "$RESTORE_DB" < "$PLAIN_DUMP"; then
+    --exit-on-error --no-owner --no-acl' _ "$RESTORE_DB" \
+    < "$PLAIN_DUMP" 2>"$TMP_DIR/restore.err"; then
   ERROR_CODE="restore"
+  log_restore_stderr "$TMP_DIR/restore.err" "pg_restore"
   echo "restore: pg_restore завершился с ошибкой." >&2
   exit 1
 fi
@@ -447,8 +504,9 @@ SELECT 'bookings_present', (to_regclass('public.bookings') IS NOT NULL)::int;
 SMOKE_OUTPUT="$(printf '%s\n' "$SMOKE_SQL" | compose exec -T "$PG_SERVICE" sh -c \
   'PGPASSWORD="${POSTGRES_PASSWORD:-}" exec psql \
     --username="$POSTGRES_USER" --dbname="$1" --no-password \
-    -v ON_ERROR_STOP=1 -tA' _ "$RESTORE_DB")" || {
+    -v ON_ERROR_STOP=1 -tA' _ "$RESTORE_DB" 2>"$TMP_DIR/smoke.err")" || {
   ERROR_CODE="smoke"
+  log_restore_stderr "$TMP_DIR/smoke.err" "smoke psql"
   echo "restore: smoke-запросы не прошли (схема не восстановлена?)." >&2
   exit 1
 }
@@ -459,8 +517,9 @@ if [ "${SMOKE[bookings_present]:-0}" = "1" ]; then
   SMOKE[bookings]="$(printf "SELECT count(*) FROM bookings;\n" | compose exec -T "$PG_SERVICE" sh -c \
     'PGPASSWORD="${POSTGRES_PASSWORD:-}" exec psql \
       --username="$POSTGRES_USER" --dbname="$1" --no-password \
-      -v ON_ERROR_STOP=1 -tA' _ "$RESTORE_DB")" || {
+      -v ON_ERROR_STOP=1 -tA' _ "$RESTORE_DB" 2>"$TMP_DIR/smoke.err")" || {
     ERROR_CODE="smoke"
+    log_restore_stderr "$TMP_DIR/smoke.err" "smoke psql"
     exit 1
   }
 fi
@@ -468,8 +527,9 @@ if [ "${SMOKE[consent_versions_present]:-0}" = "1" ]; then
   SMOKE[consent_versions]="$(printf "SELECT count(*) FROM consent_versions;\n" | compose exec -T "$PG_SERVICE" sh -c \
     'PGPASSWORD="${POSTGRES_PASSWORD:-}" exec psql \
       --username="$POSTGRES_USER" --dbname="$1" --no-password \
-      -v ON_ERROR_STOP=1 -tA' _ "$RESTORE_DB")" || {
+      -v ON_ERROR_STOP=1 -tA' _ "$RESTORE_DB" 2>"$TMP_DIR/smoke.err")" || {
     ERROR_CODE="smoke"
+    log_restore_stderr "$TMP_DIR/smoke.err" "smoke psql"
     exit 1
   }
   if [ "${SMOKE[consent_versions]:-0}" -lt 1 ]; then
@@ -482,8 +542,9 @@ if [ "${SMOKE[retention_policy_present]:-0}" = "1" ]; then
   SMOKE[retention_policy]="$(printf "SELECT count(*) FROM retention_policy;\n" | compose exec -T "$PG_SERVICE" sh -c \
     'PGPASSWORD="${POSTGRES_PASSWORD:-}" exec psql \
       --username="$POSTGRES_USER" --dbname="$1" --no-password \
-      -v ON_ERROR_STOP=1 -tA' _ "$RESTORE_DB")" || {
+      -v ON_ERROR_STOP=1 -tA' _ "$RESTORE_DB" 2>"$TMP_DIR/smoke.err")" || {
     ERROR_CODE="smoke"
+    log_restore_stderr "$TMP_DIR/smoke.err" "smoke psql"
     exit 1
   }
   if [ "${SMOKE[retention_policy]:-0}" -lt 1 ]; then
@@ -496,8 +557,9 @@ if [ "${SMOKE[retention_state_present]:-0}" = "1" ]; then
   SMOKE[retention_state]="$(printf "SELECT count(*) FROM retention_state;\n" | compose exec -T "$PG_SERVICE" sh -c \
     'PGPASSWORD="${POSTGRES_PASSWORD:-}" exec psql \
       --username="$POSTGRES_USER" --dbname="$1" --no-password \
-      -v ON_ERROR_STOP=1 -tA' _ "$RESTORE_DB")" || {
+      -v ON_ERROR_STOP=1 -tA' _ "$RESTORE_DB" 2>"$TMP_DIR/smoke.err")" || {
     ERROR_CODE="smoke"
+    log_restore_stderr "$TMP_DIR/smoke.err" "smoke psql"
     exit 1
   }
 fi
@@ -520,12 +582,16 @@ rm -rf -- "$TMP_DIR"
 TMP_DIR=""
 
 finish_timing
-if ! write_report "ok" 0 ""; then
-  ERROR_CODE="report"
+# Сначала метрика, потом отчёт с историей: если метрика не запишется, EXIT-trap
+# добавит ровно одну строку failed, а не вторую запись после уже записанного ok.
+if ! write_metrics 1 0; then
+  # Не оставляем старую success-метрику: иначе алерт молчит (TD-043).
+  rm -f -- "$METRICS_FILE" || true
+  ERROR_CODE="metrics"
   exit 1
 fi
-if ! write_metrics 1 0; then
-  ERROR_CODE="metrics"
+if ! write_report "ok" 0 ""; then
+  ERROR_CODE="report"
   exit 1
 fi
 
