@@ -26,9 +26,9 @@
 [`booking/README.md`](booking/README.md). Там этапы, последовательность
 User Stories и правила декомпозиции. Декомпозиция на 144 задачи, общие
 технические решения и порядок реализации — в
-[`booking/DECOMPOSITION.md`](booking/DECOMPOSITION.md). Первый релиз в прод,
-критический путь и чек-лист выката/отката — в
-[`booking/RELEASE-1.md`](booking/RELEASE-1.md).
+[`booking/DECOMPOSITION.md`](booking/DECOMPOSITION.md). Первый релиз в прод
+принят 2026-12-06; критический путь, чек-лист выката/отката и отложенные
+пункты — в [`booking/RELEASE-1.md`](booking/RELEASE-1.md).
 
 ## Текущее состояние
 
@@ -52,13 +52,17 @@ User Stories и правила декомпозиции. Декомпозици�
 - Реестр версий согласия `consent_versions` (US-24/T-01): append-only,
   активна последняя утверждённая редакция; заявка сохраняет версию, которая
   была активна в момент создания. Версия выбирается сервером, а не формой.
-- Retention R1 готов (US-24/T-02): `retention_policy` с сроками и
-  `retention_state`; джоба `node apps/worker/cli.js retention` по умолчанию
-  dry-run, `--apply` обезличивает старые финальные заявки, удаляет старый
-  аудит (только с transaction-local cutoff) и истёкшие ключи идемпотентности.
-  Advisory lock, пачки, отчёт без ПДн и метрики
-  `uyut_retention_*`; логи/бэкапы — внешние механизмы. Runbook —
-  [`retention-runbook.md`](retention-runbook.md).
+- Retention R1 выкачен на VDS 2026-12-06 (US-24/T-02): `retention_policy` с
+  сроками и `retention_state`; джоба `node apps/worker/cli.js retention` по
+  умолчанию dry-run, `--apply` обезличивает старые финальные заявки, удаляет
+  старый аудит (только с transaction-local cutoff) и истёкшие ключи
+  идемпотентности. Advisory lock, пачки, отчёт без ПДн и метрики
+  `uyut_retention_*`; cron — ежедневно 04:10 MSK; логи/бэкапы — внешние
+  механизмы. Runbook — [`retention-runbook.md`](retention-runbook.md).
+- R1 принят 2026-12-06 (журнал — [`booking/RELEASE-1.md`](booking/RELEASE-1.md#11-журнал-выката)).
+  Отложенный пункт: `US-24/T-03` (отзыв/удаление) — **не забыть закрыть**,
+  до его реализации `owner` обрабатывает обращения вручную
+  ([§12](booking/RELEASE-1.md#12-отложено-из-r1-не-забыть-закрыть)).
 - Production-cutover на VDS: nginx проксирует в Node; для включения HTTPS
   выполнить `deploy/init-letsencrypt.sh` (Let's Encrypt), продление — cron с
   `deploy/renew-cert.sh`. Перед выдачей DNS должен указывать на VDS:
