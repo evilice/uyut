@@ -54,6 +54,8 @@ function metricsText({
   dead = 0,
   maxErrorEvents = '',
   auditErrors = '',
+  retentionSuccess = null,
+  retentionAge = null,
 } = {}) {
   const lines = [`uyut_metrics_db_ok ${dbOk}`];
   if (dbOk === 1) {
@@ -69,6 +71,12 @@ function metricsText({
     }
     if (maxErrorEvents) lines.push(maxErrorEvents);
     if (auditErrors) lines.push(auditErrors);
+    if (retentionSuccess !== null) {
+      lines.push(`uyut_retention_last_run_success ${retentionSuccess}`);
+    }
+    if (retentionAge !== null) {
+      lines.push(`uyut_retention_last_run_age_seconds ${retentionAge}`);
+    }
   }
   lines.push(
     'uyut_disk_total_bytes 20000000000',
@@ -542,6 +550,25 @@ test('алерты: restore-test старше недели — restore_old', { s
   const result = h.runAlerts();
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /fire code=restore_old severity=warning/);
+});
+
+test('алерты: retention упал / не запускался — retention_failed и retention_old', { skip: skipReason() }, (t) => {
+  const failed = setup(t, {
+    metrics: metricsText({ retentionSuccess: 0, retentionAge: 60 }),
+  });
+  const failedRun = failed.runAlerts();
+  assert.equal(failedRun.status, 0, failedRun.stderr);
+  assert.match(failedRun.stdout, /fire code=retention_failed severity=critical/);
+  assert.equal(failedRun.stdout.includes('fire code=retention_old'), false, 'свежий запуск не старый');
+  fs.rmSync(failed.tmp, { recursive: true, force: true });
+
+  const stale = setup(t, {
+    metrics: metricsText({ retentionSuccess: 1, retentionAge: 37 * 3600 }),
+  });
+  const staleRun = stale.runAlerts();
+  assert.equal(staleRun.status, 0, staleRun.stderr);
+  assert.match(staleRun.stdout, /fire code=retention_old severity=warning/);
+  assert.equal(staleRun.stdout.includes('fire code=retention_failed'), false);
 });
 
 test('алерты: секреты не в argv, логах и метриках; токен метрик идёт через stdin', { skip: skipReason() }, (t) => {

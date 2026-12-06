@@ -136,8 +136,9 @@ SMOKE_JSON="null"
 
 smoke_json() {
   local keys=(schema_migrations requests request_status_history idempotency_keys
-    consent_versions consent_versions_present audit_events outbox_events resources
-    services last_request_number bookings_present)
+    consent_versions consent_versions_present retention_policy
+    retention_policy_present retention_state retention_state_present audit_events
+    outbox_events resources services last_request_number bookings_present)
   local out="{" first=1 key value
   for key in "${keys[@]}"; do
     value="${SMOKE[$key]:-}"
@@ -434,6 +435,8 @@ SELECT 'idempotency_keys', count(*) FROM idempotency_keys;
 -- consent_versions появился в 0009: старые бэкапы его не содержат, поэтому
 -- сначала проверяем наличие, а count читаем отдельно (см. ниже).
 SELECT 'consent_versions_present', (to_regclass('public.consent_versions') IS NOT NULL)::int;
+SELECT 'retention_policy_present', (to_regclass('public.retention_policy') IS NOT NULL)::int;
+SELECT 'retention_state_present', (to_regclass('public.retention_state') IS NOT NULL)::int;
 SELECT 'audit_events', count(*) FROM audit_events;
 SELECT 'outbox_events', count(*) FROM outbox_events;
 SELECT 'resources', count(*) FROM resources;
@@ -475,6 +478,29 @@ if [ "${SMOKE[consent_versions_present]:-0}" = "1" ]; then
     exit 1
   fi
 fi
+if [ "${SMOKE[retention_policy_present]:-0}" = "1" ]; then
+  SMOKE[retention_policy]="$(printf "SELECT count(*) FROM retention_policy;\n" | compose exec -T "$PG_SERVICE" sh -c \
+    'PGPASSWORD="${POSTGRES_PASSWORD:-}" exec psql \
+      --username="$POSTGRES_USER" --dbname="$1" --no-password \
+      -v ON_ERROR_STOP=1 -tA' _ "$RESTORE_DB")" || {
+    ERROR_CODE="smoke"
+    exit 1
+  }
+  if [ "${SMOKE[retention_policy]:-0}" -lt 1 ]; then
+    ERROR_CODE="smoke"
+    echo "restore: retention_policy пуст — retention-джоба не сможет работать." >&2
+    exit 1
+  fi
+fi
+if [ "${SMOKE[retention_state_present]:-0}" = "1" ]; then
+  SMOKE[retention_state]="$(printf "SELECT count(*) FROM retention_state;\n" | compose exec -T "$PG_SERVICE" sh -c \
+    'PGPASSWORD="${POSTGRES_PASSWORD:-}" exec psql \
+      --username="$POSTGRES_USER" --dbname="$1" --no-password \
+      -v ON_ERROR_STOP=1 -tA' _ "$RESTORE_DB")" || {
+    ERROR_CODE="smoke"
+    exit 1
+  }
+fi
 if [ "${SMOKE[schema_migrations]:-0}" -lt 1 ]; then
   ERROR_CODE="smoke"
   echo "restore: schema_migrations пуста — дамп без миграций." >&2
@@ -505,5 +531,5 @@ fi
 
 DONE=1
 trap - EXIT
-echo "restore: ok file=$BACKUP_NAME age=${BACKUP_AGE}s duration=${DURATION}s rto_ok=$RTO_OK requests=${SMOKE[requests]} outbox=${SMOKE[outbox_events]} consent=${SMOKE[consent_versions]:-none} db=$RESTORE_DB (удалена)"
+echo "restore: ok file=$BACKUP_NAME age=${BACKUP_AGE}s duration=${DURATION}s rto_ok=$RTO_OK requests=${SMOKE[requests]} outbox=${SMOKE[outbox_events]} consent=${SMOKE[consent_versions]:-none} retention=${SMOKE[retention_policy]:-none} db=$RESTORE_DB (удалена)"
 exit 0

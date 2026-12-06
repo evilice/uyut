@@ -95,6 +95,8 @@ Telegram нет; принятый риск — TD-037). В алертах тол
 | `backup_old` | critical | Успешный бэкап старше 25 ч (RPO 24 ч + запас) или бэкапов не было — данные не защищены | cron `uyut-backup`; диск; `last-status.json` | Запустить `backup.sh` вручную; восстановить cron; проверить отдельный диск (TD-034) |
 | `restore_failed` | critical | Еженедельный restore-test упал — бэкап не считается рабочим | `cat /mnt/backups/uyut/last-restore.json`; `/var/log/uyut-restore.log` | Блокирующий инцидент: [restore-runbook §5](restore-runbook.md#5-ошибки-и-действия); несколько бэкапов подряд не восстанавливаются — немедленная эскалация |
 | `restore_old` | warning | Проверка восстановления не выполнялась больше 8 дней | cron `uyut-restore` (пн 04:30 MSK) | Запустить `restore.sh` вручную; восстановить cron |
+| `retention_failed` | critical | Последний apply retention завершился ошибкой — сроки хранения не соблюдаются | `retention_state.error_code`; `/var/log/uyut-retention.log`; [retention-runbook §5](retention-runbook.md#5-ошибки-и-наблюдаемость) | Разобрать код; исправить политику/БД; повторить `retention --apply` |
+| `retention_old` | warning | Retention apply не запускался больше 36 ч — сроки хранения не соблюдаются | cron `uyut-retention`; `retention_state`; `/var/log/uyut-retention.log` | Запустить `retention --apply` вручную; восстановить cron |
 | `audit_write_errors` | warning | Ошибки записи аудита с момента старта app — заявки могли не сохраниться (503). Счётчик процессный: алерт висит до рестарта app даже после устранения причины | Логи app (технический код); БД и диск; счётчик 5xx | Устранить сбой БД/диска; проверить, что заявки сохраняются; сверить `uyut_audit_events`; после устранения — перезапустить app для сброса счётчика |
 
 Webhook-алерты (подписка MAX, возраст update) добавляются с US-06/T-04 в R2.
@@ -147,7 +149,8 @@ Webhook-алерты (подписка MAX, возраст update) добавл�
 4. **Каталог бэкапов.** Убедиться, что `BACKUP_DIR` в `.env` указывает на
    каталог бэкапов VDS (`/mnt/backups/uyut`): без него скрипт ищет
    `backup.prom`/`restore.prom` в `./backups` и поднимет ложные
-   `backup_old`/`restore_old`.
+   `backup_old`/`restore_old`. Метрики retention идут из `/api/metrics`, а не
+   из каталога бэкапов; `retention_old` не зависит от `BACKUP_DIR`.
 5. **Cron алертов:**
 
    ```cron
@@ -237,6 +240,7 @@ SSH не отвечает, алертов нет.
 | `ALERT_DISK_MIN_PERCENT` | `10` | `disk_full`: доступная доля диска меньше |
 | `ALERT_BACKUP_MAX_AGE_HOURS` | `25` | `backup_old`: RPO 24 ч + запас на cron |
 | `ALERT_RESTORE_MAX_AGE_DAYS` | `8` | `restore_old`: недельный restore-test + запас |
+| `ALERT_RETENTION_MAX_AGE_HOURS` | `36` | `retention_old`: ежедневный retention + запас |
 | `ALERT_STATE_DIR` | `/var/lib/uyut-alerts` | Состояние, lock, `alerts.prom` |
 
 Правила анти-шума:

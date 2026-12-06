@@ -1,6 +1,6 @@
 # US-24 / T-02. Политика хранения и job-ы очистки
 
-Статус: `ready`  
+Статус: `done`
 Зависит от: T-01, US-05/T-01  
 Блокирует: T-03, T-06, приёмку US-24.
 
@@ -45,6 +45,39 @@
 - integration: повторный job не удаляет лишнее.
 - security: отчёт без ПДн.
 
+## Реализация (2026-12-06)
+
+- Миграция `packages/core/migrations/0010_retention.sql`: `retention_policy`
+  (интервал, действие, обработчик, основание, утвердивший), `retention_state`
+  (singleton для метрик), controlled-DELETE аудита через
+  `uyut.audit_retention_before`, частичный индекс по финальным заявкам.
+- `packages/core/src/db/retention.js` — SQL; `services/retention.js` — джоба:
+  dry-run по умолчанию, `--apply`, пачки, advisory lock `727002`,
+  идемпотентность, обезличивание заявок, удаление старого аудита и истёкших
+  ключей, отчёт и `retention.run` в аудите.
+- CLI — `node apps/worker/cli.js retention [--apply] [--batch-size N]
+  [--types a,b]`; lock → код 75. Cron/логи — `docs/deploy.md`,
+  runbook — `docs/retention-runbook.md`.
+- Метрики `uyut_retention_*` в `/api/metrics` (snapshot `retention`).
+- Внешние сроки: `deploy/journald/uyut.conf` (30 дней для stdout
+  контейнеров), `deploy/logrotate/uyut` (30 дней для `uyut-*.log`),
+  retention бэкапов в `backup.sh`.
+- TD-012 (истёкшие ключи) закрыт.
+- Проверки: `packages/core/test/retention.test.js` (dry-run, границы,
+  активные/будущие заявки, повтор, аудит append-only, lock, метрики, ПДн),
+  `apps/worker/test/integration/retention-cli.test.js` (CLI, apply, lock 75).
+
+## Остаток (выкат R1)
+
+- Выкатить образ с миграцией `0010`, установить
+  `deploy/journald/uyut.conf`, `deploy/logrotate/uyut`, cron
+  `uyut-retention`; выполнить первый dry-run и `--apply`, записать результат.
+  systemd-journald на VDS активен (проверено 2026-12-06); CI main-compose не
+  использует, поэтому смена драйвера его не затрагивает.
+- До этого `retention_old` не сработает (нет состояния), а сроки исполняются
+  вручную.
+
 ## Контракты
 
-- `RetentionAction` и отчёт используются US-24/T-06.
+- Отчёт `runRetention` (`types[]`, `totals`) и `retention_state` используются
+  US-24/T-06 и метриками; тип `retention` — в аудите.

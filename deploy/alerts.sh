@@ -38,6 +38,7 @@
 #   ALERT_DISK_MIN_PERCENT         10 — disk_full (доступно меньше, warning)
 #   ALERT_BACKUP_MAX_AGE_HOURS     25 — backup_old (RPO 24 ч + запас на cron)
 #   ALERT_RESTORE_MAX_AGE_DAYS     8 — restore_old (недельный restore-test + запас)
+#   ALERT_RETENTION_MAX_AGE_HOURS  36 — retention_old (ежедневный retention + запас)
 #   ALERT_COMPOSE_FILE             docker-compose.yml
 #   ALERT_COMPOSE_PROJECT          (пусто — имя проекта compose по каталогу)
 #   ALERT_APP_SERVICE              app
@@ -97,10 +98,11 @@ OUTBOX_MAX_LAG_RAW="$(env_value ALERT_OUTBOX_MAX_LAG_SEC 900)"
 DISK_MIN_PERCENT_RAW="$(env_value ALERT_DISK_MIN_PERCENT 10)"
 BACKUP_MAX_AGE_HOURS_RAW="$(env_value ALERT_BACKUP_MAX_AGE_HOURS 25)"
 RESTORE_MAX_AGE_DAYS_RAW="$(env_value ALERT_RESTORE_MAX_AGE_DAYS 8)"
+RETENTION_MAX_AGE_HOURS_RAW="$(env_value ALERT_RETENTION_MAX_AGE_HOURS 36)"
 
 # Коды алертов R1 и уровни. Каталог текстов — packages/max/src/message.js,
 # разбор — docs/alerts-runbook.md. Порядок фиксирован для журнала.
-CODES="app_unavailable db_unavailable worker_stopped outbox_lag outbox_dead max_auth disk_full backup_failed backup_old restore_failed restore_old audit_write_errors"
+CODES="app_unavailable db_unavailable worker_stopped outbox_lag outbox_dead max_auth disk_full backup_failed backup_old restore_failed restore_old retention_failed retention_old audit_write_errors"
 declare -A SEVERITY=(
   [app_unavailable]=critical
   [db_unavailable]=critical
@@ -113,6 +115,8 @@ declare -A SEVERITY=(
   [backup_old]=critical
   [restore_failed]=critical
   [restore_old]=warning
+  [retention_failed]=critical
+  [retention_old]=warning
   [audit_write_errors]=warning
 )
 
@@ -274,6 +278,7 @@ OUTBOX_MAX_LAG="$(require_int ALERT_OUTBOX_MAX_LAG_SEC "$OUTBOX_MAX_LAG_RAW" 1 8
 DISK_MIN_PERCENT="$(require_int ALERT_DISK_MIN_PERCENT "$DISK_MIN_PERCENT_RAW" 1 99)"
 BACKUP_MAX_AGE_HOURS="$(require_int ALERT_BACKUP_MAX_AGE_HOURS "$BACKUP_MAX_AGE_HOURS_RAW" 1 8760)"
 RESTORE_MAX_AGE_DAYS="$(require_int ALERT_RESTORE_MAX_AGE_DAYS "$RESTORE_MAX_AGE_DAYS_RAW" 1 365)"
+RETENTION_MAX_AGE_HOURS="$(require_int ALERT_RETENTION_MAX_AGE_HOURS "$RETENTION_MAX_AGE_HOURS_RAW" 1 8760)"
 
 for tool in docker curl flock awk sed grep df stat date head tail wc find; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -434,6 +439,20 @@ if [ "$METRICS_OK" = "1" ]; then
       $1 ~ /^uyut_audit_write_errors_total[{]/ { s += $2 }
       END { print s + 0 }')"
     if [ "$AUDIT_ERRORS" -gt 0 ]; then fire audit_write_errors; else mark audit_write_errors; fi
+
+    # Retention: состояние пишется только apply-запуском. Нет метрики —
+    # джоба ещё не запускалась (или старая схема): не оцениваем, чтобы не
+    # поднять ложный алерт и не снять существующее firing.
+    RETENTION_SUCCESS="$(int_or_empty "$(printf '%s\n' "$METRICS_TEXT" | metric_value uyut_retention_last_run_success)")"
+    if [ -n "$RETENTION_SUCCESS" ]; then
+      if [ "$RETENTION_SUCCESS" = "1" ]; then mark retention_failed; else fire retention_failed; fi
+      RETENTION_AGE="$(int_or_empty "$(printf '%s\n' "$METRICS_TEXT" | metric_value uyut_retention_last_run_age_seconds)")"
+      if [ -n "$RETENTION_AGE" ] && [ "$RETENTION_AGE" -le "$(( RETENTION_MAX_AGE_HOURS * 3600 ))" ]; then
+        mark retention_old
+      else
+        fire retention_old
+      fi
+    fi
   else
     fire db_unavailable
     # Сигналы worker/outbox/MAX/аудита недоступны — состояние не трогаем.

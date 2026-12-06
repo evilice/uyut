@@ -19,11 +19,14 @@
 | `deploy/backup.sh` | Ежедневный `pg_dump`, шифрование, retention и метаданные (US-23/T-01) |
 | `deploy/restore.sh` | Проверенное восстановление во временную БД, smoke и отчёт (US-23/T-02) |
 | `deploy/alerts.sh` | Контур алертов R1: пороги, дедупликация, cooldown, MAX/Telegram (US-23/T-05) |
+| `deploy/logrotate/uyut` | Ротация файловых логов `uyut-*.log`, 30 дней (US-24/T-02) |
+| `deploy/journald/uyut.conf` | 30-дневный retention stdout-логов контейнеров (US-24/T-02) |
 | `deploy/test/backup.test.js` | Integration-проверка бэкапа (`npm run test:backup`) |
 | `deploy/test/restore.test.js` | Integration-проверка восстановления (`npm run test:restore`) |
 | `deploy/test/alerts.test.js` | Integration-проверка алертов (`npm run test:alerts`) |
 | `docs/restore-runbook.md` | Runbook восстановления для `owner`: проверки, ошибки, полное восстановление |
 | `docs/alerts-runbook.md` | Runbook алертов и инцидентов: коды, каналы, установка, отказ VDS |
+| `docs/retention-runbook.md` | Retention: сроки, dry-run/apply, cron, аудит, ошибки (US-24/T-02) |
 | `docs/drills.md` | Учения R1 (US-23/T-06): процедуры rollback/отказов и журнал результатов |
 | `docs/incidents.md` | Журнал инцидентов владельца |
 | `.env.example` | Образец конфигурации |
@@ -346,6 +349,41 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 - edge case «диск заполнен»: дамп падает, partial удаляется, cron получает
   ненулевой код, staleness-метрика не обновляется; полный сценарий — учения
   US-23/T-06.
+
+## Retention (US-24/T-02)
+
+Сроки хранения — в таблице `retention_policy` (миграция `0010`), исполняет
+джоба `apps/worker/cli.js retention`. По умолчанию dry-run:
+
+```bash
+docker compose exec -T worker node apps/worker/cli.js retention
+docker compose exec -T worker node apps/worker/cli.js retention --apply
+```
+
+Cron на VDS — ежедневно после бэкапа, файл
+`/etc/cron.d/uyut-retention` (root, `644`):
+
+```cron
+10 4 * * * root cd /srv/uyut && docker compose exec -T worker \
+  node apps/worker/cli.js retention --apply >>/var/log/uyut-retention.log 2>&1
+```
+
+Файловые логи `uyut-*.log` — 30 дней:
+
+```bash
+install -o root -g root -m 644 deploy/logrotate/uyut /etc/logrotate.d/uyut
+```
+
+Логи контейнеров — systemd-journald (`driver: journald` в compose), срок
+30 дней задаёт drop-in:
+
+```bash
+install -D -m 644 deploy/journald/uyut.conf /etc/systemd/journald.conf.d/uyut.conf
+systemctl restart systemd-journald
+```
+
+`docker compose logs` с journald работает. Файловые `uyut-*.log` — logrotate.
+Runbook — [`retention-runbook.md`](retention-runbook.md).
 
 ## nginx
 

@@ -143,7 +143,9 @@ docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" uyut_restore_manual'
 docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d uyut_restore_manual --no-password --exit-on-error --no-owner --no-acl' < /tmp/uyut-restore.dump
 # 4. Smoke: миграции и чтение заявок (только счётчики).
 #    Для схемы 0009+ добавить -c "SELECT count(*) FROM consent_versions;"
-#    (значение должно быть > 0, иначе приём заявок не сохранит версию согласия)
+#    (значение должно быть > 0, иначе приём заявок не сохранит версию согласия).
+#    Для схемы 0010+ добавить -c "SELECT count(*) FROM retention_policy;"
+#    (значение должно быть > 0, иначе retention-джоба не сможет работать)
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d uyut_restore_manual -c "SELECT count(*) FROM schema_migrations;" -c "SELECT count(*) FROM requests;" -c "SELECT count(*) FROM outbox_events;"'
 # 5. Убрать временную БД и расшифрованный файл
 docker compose exec db sh -c 'dropdb -U "$POSTGRES_USER" --force uyut_restore_manual'

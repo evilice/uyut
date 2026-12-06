@@ -95,6 +95,15 @@ const SETTING_FIELDS = new Set(['key', 'value', 'version']);
 
 // Dead-letter: только метаданные очереди. payload после успешной отправки
 // очищен, а до неё может содержать IDs и технические коды, но не ПДн.
+// Retention-джоба: только флаги и счётчики, без имён и контактов.
+const RETENTION_FIELDS = new Set([
+  'dryRun',
+  'types',
+  'matched',
+  'affected',
+  'skipped',
+]);
+
 const OUTBOX_EVENT_FIELDS = new Set([
   'id',
   'type',
@@ -114,6 +123,7 @@ export const AUDIT_ENTITY_FIELDS = {
   calendar_block: CALENDAR_BLOCK_FIELDS,
   setting: SETTING_FIELDS,
   outbox_event: OUTBOX_EVENT_FIELDS,
+  retention: RETENTION_FIELDS,
 };
 
 const ACTION_RE = /^[a-z][a-z0-9_.:-]{0,63}$/;

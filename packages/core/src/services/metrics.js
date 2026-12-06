@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { query } from '../db/pool.js';
 import { getAuditWriteErrors } from '../db/audit.js';
 import { getOutboxWriteErrors } from '../db/outbox.js';
+import { getRetentionState } from '../db/retention.js';
 import { isKnownOutboxErrorCode } from '../domain/outbox-errors.js';
 import { getAuditStats } from './audit.js';
 import { DEFAULT_WORKER_ID, getWorkerHeartbeat } from './heartbeat.js';
@@ -68,6 +69,47 @@ function normalizeProcessErrors(entries) {
   return [...byCode]
     .map(([code, errors]) => ({ code, errors }))
     .sort((left, right) => left.code.localeCompare(right.code));
+}
+
+// Retention-отчёт пишется джобой; в метрики попадают только известные типы,
+// действия и числа. Неизвестная строка не становится произвольной меткой.
+const RETENTION_TYPES = new Set([
+  'requests',
+  'bookings',
+  'audit_events',
+  'idempotency_keys',
+  'logs',
+  'backups',
+  'consent_versions',
+]);
+const RETENTION_ACTIONS = new Set(['delete', 'anonymize', 'keep']);
+
+async function collectRetention(pool, now) {
+  try {
+    const state = await getRetentionState(pool);
+    if (!state) return null;
+    const finishedAt = state.finishedAt ? new Date(state.finishedAt) : null;
+    const ageSec =
+      finishedAt && Number.isFinite(finishedAt.getTime())
+        ? Math.max(0, Math.floor((now.getTime() - finishedAt.getTime()) / 1000))
+        : null;
+    const rawTypes = Array.isArray(state.report?.types) ? state.report.types : [];
+    const types = rawTypes.map((item) => ({
+      dataType: RETENTION_TYPES.has(item?.dataType) ? item.dataType : 'unknown',
+      action: RETENTION_ACTIONS.has(item?.action) ? item.action : 'unknown',
+      affected: Number.isFinite(Number(item?.affected)) ? Number(item.affected) : 0,
+    }));
+    return {
+      status: state.status === 'ok' ? 'ok' : 'failed',
+      ageSec,
+      errorCode: state.errorCode ? safeProcessCode(state.errorCode) : null,
+      affected: types.reduce((sum, item) => sum + item.affected, 0),
+      types,
+    };
+  } catch {
+    // Нет таблицы/состояния — метрика недоступна, а не ошибка всего endpoint.
+    return null;
+  }
 }
 
 function aggregateErrorEvents(rows) {
@@ -178,6 +220,7 @@ export async function collectMetrics(
     },
     disk: await collectDisk(diskPath, statfsImpl),
     backup: await collectBackup(backupDir, now, readFileImpl),
+    retention: await collectRetention(pool, now),
     app: typeof appStats === 'function' ? appStats() : appStats,
   };
 
@@ -288,6 +331,33 @@ export function renderPrometheus(snapshot) {
     );
   }
   gauge('uyut_audit_events', 'Всего событий аудита в БД (переживает рестарт).', snapshot.auditEventsTotal);
+
+  const retention = snapshot.retention;
+  if (retention) {
+    gauge(
+      'uyut_retention_last_run_success',
+      '1 — последняя retention-джоба завершилась ok, 0 — failed.',
+      retention.status === 'ok' ? 1 : 0,
+    );
+    gauge(
+      'uyut_retention_last_run_age_seconds',
+      'Возраст последнего завершённого запуска retention, секунды.',
+      retention.ageSec,
+    );
+    gauge(
+      'uyut_retention_last_affected_total',
+      'Строк изменено/удалено последним запуском retention.',
+      retention.affected,
+    );
+    for (const item of retention.types) {
+      gauge(
+        'uyut_retention_type_affected_total',
+        'Строк изменено/удалено последним запуском по типу данных.',
+        item.affected,
+        `{data_type="${escapeLabel(item.dataType)}",action="${escapeLabel(item.action)}"}`,
+      );
+    }
+  }
   for (const { code, errors } of snapshot.workerErrors ?? []) {
     counter(
       'uyut_outbox_worker_errors_total',

@@ -319,9 +319,60 @@ const { request, created } = await createRequest(value, {
 - Тексты `privacy.html`, `consent.html`, `user-agreement.html` описывают
   политику R1: хранение в PostgreSQL на VDS в РФ, 12 месяцев после
   мероприятия/последнего контакта, аудит — 12 месяцев, логи и бэкапы —
-  30 дней. Автоматическое исполнение сроков — US-24/T-02; до его выката
-  оператор соблюдает их вручную, поэтому тексты нельзя публиковать раньше
-  T-02. Голос, AI и внешние ASR/LLM в R1 не используются.
+  30 дней. Автоматическое исполнение сроков — US-24/T-02 (реализовано);
+  тексты публикуются после его выката и после T-03 (отзыв/удаление). Голос,
+  AI и внешние ASR/LLM в R1 не используются.
+
+### Хранение и retention (US-24/T-02)
+
+Политика — `retention_policy` (`packages/core/migrations/0010_retention.sql`):
+`data_type`, `retention` (интервал; `NULL` — бессрочно), `action`
+(`delete`/`anonymize`/`keep`), `handler` (`db`/`external`), основание,
+механизм внешнего обработчика, утвердивший и дата. Сид R1: заявки и брони —
+12 месяцев с обезличиванием, аудит — 12 месяцев, истёкшие ключи
+идемпотентности — по `expires_at`, логи и бэкапы — 30 дней; редакции
+согласия — бессрочно.
+
+Джоба — `packages/core/src/services/retention.js`, запуск:
+`node apps/worker/cli.js retention [--apply] [--batch-size N] [--types a,b]`.
+Без `--apply` — dry-run, который не пишет `retention_state`: состояние
+относится к последнему реальному применению.
+
+- По умолчанию **dry-run**: считает кандидатов и ничего не меняет; `--apply`
+  выполняет удаление/обезличивание пачками (по умолчанию 100, максимум 1000).
+  Повторный запуск идемпотентен.
+- `pg_try_advisory_lock(727002)` — второй запуск возвращает `status=locked`
+  (CLI — код 75), параллельных изменений нет; lock освобождается в `finally`.
+- Заявки обезличиваются только в финальных статусах (`declined`, `cancelled`,
+  `completed`, `no_show`) и если `GREATEST(updated_at, desired_start_at)` старше
+  срока. Активные (`new`, `conflict`, `pending`, `confirmed`) пропускаются и
+  попадают в отчёт как `skippedActive`. Меняются `client_name`,
+  `contact_value`, `comment`, `address`, `payload`; версия растёт, история и
+  аудит остаются, `consent_version` не меняется (триггер US-24/T-01).
+- Аудит append-only: обычный `DELETE` запрещён. Джоба выставляет
+  transaction-local `uyut.audit_retention_before`, и триггер пропускает
+  удаление только строк старше cutoff. Cutoff не может быть мягче
+  утверждённой политики (сравнение с `now() - retention` в триггере), иначе
+  одна настройка удалила бы свежий аудит. `UPDATE`/`TRUNCATE` запрещены
+  всегда.
+- `idempotency_keys` удаляются по `expires_at`, а не по `created_at + срок`:
+  живые ключи не затрагиваются (TD-012 закрыт).
+- `logs`/`backups` — `handler=external`: 30 дней логов обеспечивают
+  `deploy/journald/uyut.conf` (systemd-journald) и `deploy/logrotate/uyut`,
+  бэкапов — `deploy/backup.sh`; джоба только отражает это в отчёте.
+- Обезличивание заявки — псевдонимизация: имя, контакт, комментарий, адрес и
+  `payload` удаляются, но номер, услуга, дата и количество остаются для
+  истории и отчётов. `request_status_history` остаётся; очистка её причины —
+  T-03/TD-016. Более строгая анонимизация — T-03.
+- `retention_state` — последний **apply** (dry-run его не перетирает):
+  статус, отчёт, частичные счётчики при сбое. Метрики —
+  `uyut_retention_last_run_success`,
+  `uyut_retention_last_run_age_seconds`,
+  `uyut_retention_last_affected_total`,
+  `uyut_retention_type_affected_total{data_type,action}`. В отчёт и метрики
+  попадают только типы, счётчики и технические коды, без ПДн.
+
+Runbook — [`retention-runbook.md`](retention-runbook.md).
 
 ### Аудит и маскирование
 

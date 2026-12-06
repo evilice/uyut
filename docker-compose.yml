@@ -20,6 +20,13 @@
 # снаружи база недоступна, локальные npm-скрипты (db:migrate, test:db) ходят
 # на 127.0.0.1. Данные — в томе pgdata. См. docs/deploy.md.
 
+# Логи контейнеров (US-24/T-02): systemd-journald, срок и объём задаются
+# deploy/journald/uyut.conf (MaxRetentionSec=30day, SystemMaxUse=1G).
+# `docker compose logs` с этим драйвером работает; на хосте без journald
+# вернуть json-file с max-size/max-file.
+x-logging: &default-logging
+  driver: journald
+
 services:
   nginx:
     image: nginx:1.28-alpine
@@ -33,6 +40,7 @@ services:
     depends_on:
       app:
         condition: service_healthy
+    logging: *default-logging
     restart: unless-stopped
 
   # Одноразовые операции Let's Encrypt: выдача и продление сертификата.
@@ -67,6 +75,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 5s
+    logging: *default-logging
     restart: unless-stopped
 
   app:
@@ -94,6 +103,7 @@ services:
       start_period: 10s
     # Graceful shutdown (SIGTERM в apps/api/index.js): активные запросы завершаются.
     stop_grace_period: 30s
+    logging: *default-logging
     restart: unless-stopped
 
   # Outbox worker: доставляет события из PostgreSQL в MAX. Образ тот же,
@@ -121,6 +131,7 @@ services:
       retries: 3
       start_period: 30s
     stop_grace_period: 30s
+    logging: *default-logging
     restart: unless-stopped
 
 volumes:

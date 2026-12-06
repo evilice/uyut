@@ -1,0 +1,14 @@
+# US-24/T-02: файловые логи cron-скриптов «УЮТ» — 30 дней.
+# Установка: скопировать в /etc/logrotate.d/uyut (root:root, 644).
+# Логи контейнеров — systemd-journald (deploy/journald/uyut.conf).
+/var/log/uyut-*.log {
+    daily
+    rotate 30
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    create 0640 root root
+    su root root
+}

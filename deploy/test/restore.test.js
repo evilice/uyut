@@ -185,6 +185,9 @@ test(
     assert.equal(report.smoke.request_status_history, 1);
     assert.equal(report.smoke.consent_versions_present, 1);
     assert.equal(report.smoke.consent_versions, 2);
+    assert.equal(report.smoke.retention_policy_present, 1);
+    assert.equal(report.smoke.retention_policy, 7);
+    assert.equal(report.smoke.retention_state_present, 1);
     assert.equal(report.smoke.audit_events, 1);
     assert.equal(report.smoke.outbox_events, 1);
     assert.equal(report.smoke.last_request_number, 1);
@@ -361,15 +364,17 @@ test(
       'расшифрованные дампы удалены после сбоев',
     );
 
-    // 12. Бэкап со схемой до 0009: таблицы consent_versions в нём нет.
-    // Новый restore.sh обязан восстановить его, а smoke — показать отсутствие,
-    // а не упасть на 42P01: старые бэкапы хранятся 30 дней.
+    // 12. Бэкап со старой схемой (до 0009/0010): нет consent_versions,
+    // retention_policy и retention_state. Новый restore.sh обязан
+    // восстановить его, а smoke — показать отсутствие, а не упасть на 42P01:
+    // старые бэкапы хранятся 30 дней.
     const oldSchema = psql(
       project,
       composeFile,
       'uyut',
       `DROP TABLE consent_versions CASCADE;
-       DELETE FROM schema_migrations WHERE version = '9';`,
+       DROP TABLE retention_policy, retention_state CASCADE;
+       DELETE FROM schema_migrations WHERE version IN ('9', '10');`,
     );
     assert.equal(oldSchema.status, 0, `schema до 0009: ${oldSchema.stderr}`);
     const oldBackupRun = run('bash', [BACKUP_SCRIPT], { env: scriptEnv, timeout: 120_000 });
@@ -385,5 +390,9 @@ test(
     assert.equal(oldReport.status, 'ok');
     assert.equal(oldReport.smoke.consent_versions_present, 0);
     assert.equal(oldReport.smoke.consent_versions, null);
+    assert.equal(oldReport.smoke.retention_policy_present, 0);
+    assert.equal(oldReport.smoke.retention_policy, null);
+    assert.equal(oldReport.smoke.retention_state_present, 0);
+    assert.equal(oldReport.smoke.retention_state, null);
   },
 );

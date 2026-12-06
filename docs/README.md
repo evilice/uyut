@@ -52,6 +52,13 @@ User Stories и правила декомпозиции. Декомпозици�
 - Реестр версий согласия `consent_versions` (US-24/T-01): append-only,
   активна последняя утверждённая редакция; заявка сохраняет версию, которая
   была активна в момент создания. Версия выбирается сервером, а не формой.
+- Retention R1 готов (US-24/T-02): `retention_policy` с сроками и
+  `retention_state`; джоба `node apps/worker/cli.js retention` по умолчанию
+  dry-run, `--apply` обезличивает старые финальные заявки, удаляет старый
+  аудит (только с transaction-local cutoff) и истёкшие ключи идемпотентности.
+  Advisory lock, пачки, отчёт без ПДн и метрики
+  `uyut_retention_*`; логи/бэкапы — внешние механизмы. Runbook —
+  [`retention-runbook.md`](retention-runbook.md).
 - Production-cutover на VDS: nginx проксирует в Node; для включения HTTPS
   выполнить `deploy/init-letsencrypt.sh` (Let's Encrypt), продление — cron с
   `deploy/renew-cert.sh`. Перед выдачей DNS должен указывать на VDS:
@@ -99,7 +106,7 @@ User Stories и правила декомпозиции. Декомпозици�
 - Метрики и алерты готовы (US-23/T-04/T-05): `GET /api/metrics` закрыт
   токеном и nginx (scrape только из внутренней сети); контур алертов —
   `deploy/alerts.sh` по cron на хосте VDS (БД, worker/outbox, MAX 401/403,
-  диск, бэкап/восстановление, аудит): MAX через outbox `alert.raised`
+  диск, бэкап/восстановление, retention, аудит): MAX через outbox `alert.raised`
   (при мёртвой БД/worker — напрямую), cooldown 6 ч, «✅ Восстановлено»,
   метрики `alerts.prom`. Фактическая конфигурация R1 — только MAX
   (Telegram поддержан, но не подключён; риск TD-037). Runbook —
@@ -121,7 +128,7 @@ User Stories и правила декомпозиции. Декомпозици�
 | `apps/api/` | Node-сервер и тесты (`apps/api/test/`) |
 | `apps/admin/`, `apps/worker/` | Мини-приложение (позже) и процесс worker'а outbox |
 | `packages/` | Домен и PostgreSQL (`packages/core`), клиент и доставка MAX (`packages/max`), миграции |
-| `deploy/` | nginx-конфиг, TLS (Let's Encrypt), бэкап/восстановление, контур алертов |
+| `deploy/` | nginx-конфиг, TLS (Let's Encrypt), бэкап/восстановление, retention, контур алертов |
 | `tools/` | Генераторы изображений, каталога, фавиконов и регресс-тесты |
 | `docs/` | Документация; закрыта от веба |
 | `certs/`, `.env` | Локальные секреты и CA; в git не попадают |

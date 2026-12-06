@@ -177,6 +177,14 @@ export const ALERT_TEXTS = Object.freeze({
     summary: 'Проверка восстановления не выполнялась больше недели.',
     action: 'cron uyut-restore; запустить restore.sh вручную.',
   }),
+  retention_failed: Object.freeze({
+    summary: 'Retention-джоба завершилась ошибкой — сроки хранения не соблюдаются.',
+    action: 'retention_state.error_code; /var/log/uyut-retention.log; retention-runbook.md.',
+  }),
+  retention_old: Object.freeze({
+    summary: 'Retention-джоба не запускалась больше суток — сроки хранения не соблюдаются.',
+    action: 'cron uyut-retention; docker compose logs worker; retention-runbook.md.',
+  }),
   audit_write_errors: Object.freeze({
     summary: 'Ошибки записи аудита — заявки могли не сохраниться.',
     action: 'логи app (код ошибки); БД и диск; 5xx формы.',

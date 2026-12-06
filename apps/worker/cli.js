@@ -1,7 +1,8 @@
-// CLI worker'а: состояние очереди, ручной повтор dead-letter и health.
+// CLI worker'а: состояние очереди, ручной повтор dead-letter, retention и health.
 //
 //   node apps/worker/cli.js stats
 //   node apps/worker/cli.js retry <event-id> --actor <admin-id> --role admin|owner
+//   node apps/worker/cli.js retention [--apply] [--batch-size N] [--types a,b]
 //   node apps/worker/cli.js health
 //
 // HTTP/UI появится в US-13; здесь только сервис и понятный операторский вход.
@@ -12,6 +13,7 @@ import {
   retryDeadOutboxEvent,
 } from '../../packages/core/src/services/outbox.js';
 import { getReadiness } from '../../packages/core/src/services/readiness.js';
+import { runRetention } from '../../packages/core/src/services/retention.js';
 import { loadWorkerConfig } from './config.js';
 
 function readFlag(args, name) {
@@ -26,8 +28,16 @@ function readFlag(args, name) {
 
 async function main(argv) {
   const [command, ...args] = argv;
-  if (command !== 'stats' && command !== 'retry' && command !== 'health') {
-    throw new Error('Команда: stats | retry <event-id> --actor <id> --role admin|owner | health.');
+  if (
+    command !== 'stats' &&
+    command !== 'retry' &&
+    command !== 'retention' &&
+    command !== 'health'
+  ) {
+    throw new Error(
+      'Команда: stats | retry <event-id> --actor <id> --role admin|owner | ' +
+        'retention [--apply] [--batch-size N] [--types a,b] | health.',
+    );
   }
 
   // stats/retry работают по БД и не требуют валидных MAX-переменных.
@@ -58,6 +68,26 @@ async function main(argv) {
       });
       console.log(JSON.stringify(result, null, 2));
       if (result.status === 'failing') process.exitCode = 1;
+      return;
+    }
+
+    if (command === 'retention') {
+      const rawBatch = readFlag(args, 'batch-size');
+      const rawTypes = readFlag(args, 'types');
+      const parsedTypes = rawTypes === null
+        ? null
+        : rawTypes.split(',').map((type) => type.trim()).filter(Boolean);
+      if (rawTypes !== null && parsedTypes.length === 0) {
+        throw new Error('--types: укажите хотя бы один тип данных.');
+      }
+      const result = await runRetention(pool, {
+        dryRun: !args.includes('--apply'),
+        batchSize: rawBatch === null ? undefined : Number(rawBatch),
+        types: parsedTypes && parsedTypes.length > 0 ? parsedTypes : null,
+      });
+      console.log(JSON.stringify(result, null, 2));
+      // 75 — как у restore.sh: параллельный запуск не выполнен.
+      if (result.status === 'locked') process.exitCode = 75;
       return;
     }
 
