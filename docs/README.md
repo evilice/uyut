@@ -75,8 +75,9 @@ User Stories и правила декомпозиции. Декомпозици�
   `deploy/restore.sh` сверяет sha256 и возраст бэкапа, восстанавливает во
   временную БД, прогоняет smoke без ПДн в отчёте и удаляет временную БД;
   журнал — `restore-history.jsonl`, runbook —
-  [`restore-runbook.md`](restore-runbook.md). Осталась установка cron бэкапа
-  и еженедельного restore-test на VDS.
+  [`restore-runbook.md`](restore-runbook.md). Cron бэкапа и еженедельного
+  restore-test установлены и проверены на VDS: первый плановый бэкап
+  2026-12-06 03:17 MSK — ok, 52 832 Б, `backup.prom` обновлён.
 - Worker outbox готов (`packages/core/src/services/outbox-worker.js`, процесс
   `apps/worker`): аренда через `SKIP LOCKED`, повторы с backoff, dead-letter,
   ручной повтор и метрики очереди. Доставка в MAX подключена (US-05/T-04):
