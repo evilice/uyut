@@ -534,8 +534,10 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
    | `deploy/nginx.conf`, `docker-compose.yml` | пересоздать `nginx` (и `app`/`worker`/`db`, если менялись env/образ) |
    | только `.env` | пересоздать `app` и `worker` (и `db`, если менялись `POSTGRES_*`) |
    | `certs/russian_trusted.pem` | пересоздать `app` и `worker` |
-   | `docs/`, `tools/`, `deploy/*.sh` | деплой не нужен |
+   | `docs/`, `tools/`, `deploy/*.sh`, `deploy/lib/**` | деплой не нужен |
 
+   Скрипты `deploy/*.sh` и подключаемые `deploy/lib/**` исполняются с хоста
+   из рабочей копии: достаточно `git pull`, пересборка образа не нужна.
    Статика и `apps/api` **вшиты в образ `app`** (`Dockerfile` копирует их
    в `/app/public` и `/app/apps/api`). Поэтому правки `apps/web/index.html` или
    `apps/web/assets/**` без пересборки `app` на сайте не появятся.
