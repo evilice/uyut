@@ -1,6 +1,6 @@
 # Сервер, API и MAX
 
-Node.js 20+ обслуживает статику и API в одном процессе. Заявка проходит путь
+Node.js 22+ обслуживает статику и API в одном процессе. Заявка проходит путь
 `POST /api/feedback` → валидация → PostgreSQL (заявка, аудит и outbox одной
 транзакцией) → worker → MAX Bot API. В продакшене перед Node стоит nginx
 (см. [`deploy.md`](deploy.md)).

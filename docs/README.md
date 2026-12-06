@@ -6,7 +6,7 @@
 
 - **Frontend:** `apps/web/` — лендинг `index.html`, юридические страницы
   (`privacy.html`, `consent.html`, `user-agreement.html`) и `assets/`.
-- **Backend:** `apps/api/` на Node.js 20+: статика, `POST /api/feedback`,
+- **Backend:** `apps/api/` на Node.js 22+: статика, `POST /api/feedback`,
   отправка события в MAX через Bot API.
 - **Деплой:** `docker-compose.yml` — nginx как единая точка входа, `app` с
   Node внутри, `worker` для outbox → MAX, `db` — PostgreSQL 16. Порты
@@ -284,7 +284,7 @@ node tools/tests/test-mobile-menu.mjs
 ```
 
 Для проверки через Node (статика и API): `PORT=8899 npm start`. CDP-тесты
-требуют Node 22+ и Chromium; сервер — Node 20+. Скриншоты, CSS-матрица и
+требуют Node 22+ и Chromium; сервер — Node 22+. Скриншоты, CSS-матрица и
 переменные окружения описаны в
 [`tools/tests/README.md`](../tools/tests/README.md).
 

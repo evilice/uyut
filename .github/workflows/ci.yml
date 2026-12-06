@@ -33,7 +33,6 @@ jobs:
           --health-retries 10
     env:
       TZ: UTC
-      TEST_DATABASE_URL: postgres://uyut:uyut@127.0.0.1:5432/uyut_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,8 +40,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # npm test должен проходить без БД: TEST_DATABASE_URL задаётся только
+      # шагу test:db (TD-026).
       - run: npm test
       - run: npm run test:db
+        env:
+          TEST_DATABASE_URL: postgres://uyut:uyut@127.0.0.1:5432/uyut_test
       - run: npm run test:backup
       - run: npm run test:restore
       - run: npm run test:alerts

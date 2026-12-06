@@ -457,7 +457,7 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
 
 ```bash
 # /etc/cron.d/uyut-cert
-17 3 * * * root flock -n /tmp/uyut-cert.lock /opt/uyut/deploy/renew-cert.sh >> /var/log/uyut-cert.log 2>&1
+17 3 * * * root flock -n /tmp/uyut-cert.lock /srv/uyut/deploy/renew-cert.sh >> /var/log/uyut-cert.log 2>&1
 ```
 
 `renew-cert.sh` вызывает `certbot renew` и `nginx -s reload`. Проверить
