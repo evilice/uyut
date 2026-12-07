@@ -17,7 +17,7 @@
 - Для каждого кандидата: проверка рабочих часов, блокировок, прошлого,
   занятого интервала с буферами, вместимости.
 - Возврат `{ startsAt, available, reasons[] }`, где `reasons` — машинные коды
-  `outside_hours`, `closed`, `overlap`, `buffer`, `capacity`,
+  `outside_hours`, `closed`, `past`, `overlap`, `buffer`, `capacity`,
   `resource_busy`, `service_unavailable`.
 - `capacity_max` — мягкий лимит: превышение помечается `capacity`, но не
   скрывается от админского расчёта.

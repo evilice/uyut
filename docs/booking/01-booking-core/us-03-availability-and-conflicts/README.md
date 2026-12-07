@@ -23,7 +23,7 @@
 - проверка рабочих часов и блокировок;
 - проверка вместимости;
 - причины конфликта: `overlap`, `buffer`, `capacity`, `outside_hours`,
-  `closed`, `resource_busy`, `service_unavailable`;
+  `closed`, `past`, `resource_busy`, `service_unavailable`;
 - альтернативы: ближайшие свободные окна той же услуги и длительности;
 - разные DTO для публичного и админского ответа.
 

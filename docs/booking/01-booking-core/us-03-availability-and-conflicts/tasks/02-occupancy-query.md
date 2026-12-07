@@ -38,6 +38,9 @@
 ## Контракты
 
 - `busy` — только подтверждённые брони; `blocks` — отдельный список.
+- `occupiedRange` из `US-01/T-03` возвращает нейтральные `startsAt`/`endsAt`;
+  в `busy` они передаются как `occupiedStartsAt`/`occupiedEndsAt`, а сырые
+  границы брони — как `startsAt`/`endsAt`.
 
 ## Заметки
 
