@@ -226,7 +226,7 @@ export function createHandler({ config, maxClient, createRequest, logger = conso
   });
 
   if (typeof createRequest !== 'function') {
-    logger.warn('DATABASE_URL не задан: POST /api/feedback отвечает 503.');
+    logger.warn('APP_DATABASE_URL (DATABASE_URL) не задан: POST /api/feedback отвечает 503.');
   }
 
   function checkOrigin(req) {

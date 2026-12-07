@@ -55,7 +55,9 @@
 
 ### База и миграции
 
-- PostgreSQL 16+, том в Docker, `DATABASE_URL` в env.
+- PostgreSQL 16+, том в Docker, `DATABASE_URL` в env. API/worker ходят
+  отдельной ролью приложения (`APP_DATABASE_URL`), миграции — владельцем
+  `POSTGRES_USER` (TD-006).
 - Миграции — нумерованные `.sql` и маленький runner с advisory lock и таблицей
   `schema_migrations`. Откат — только через новую миграцию.
 - Все интервалы — `timestamptz` в UTC. Отображение и расчёты календарных дней —

@@ -21,6 +21,64 @@ test('DATABASE_URL обязателен и валидируется на ста�
   }
 });
 
+test('APP_DATABASE_URL: роль приложения приоритетнее; в production обязательна (TD-006)', () => {
+  const appUrl = 'postgres://uyut_app:secret@db:5432/uyut';
+  assert.equal(loadWorkerConfig({ APP_DATABASE_URL: appUrl }).databaseUrl, appUrl);
+  assert.equal(
+    loadWorkerConfig({ APP_DATABASE_URL: appUrl, DATABASE_URL: URL_OK }).databaseUrl,
+    appUrl,
+  );
+  assert.throws(
+    () => loadWorkerConfig({ NODE_ENV: 'production', DATABASE_URL: URL_OK }),
+    /APP_DATABASE_URL/,
+  );
+  assert.equal(
+    loadWorkerConfig({ NODE_ENV: 'production', APP_DATABASE_URL: appUrl }).databaseUrl,
+    appUrl,
+  );
+  assert.throws(
+    () =>
+      loadWorkerConfig({
+        NODE_ENV: 'production',
+        APP_DATABASE_URL: 'postgres://uyut:secret@db:5432/uyut',
+      }),
+    /uyut_app/,
+    'APP_DATABASE_URL владельцем не должен проходить в production',
+  );
+  assert.throws(
+    () =>
+      loadWorkerConfig({
+        NODE_ENV: 'production',
+        APP_DATABASE_URL: 'postgres://uyut_app:secret@db:5432/uyut?user=uyut',
+      }),
+    /uyut_app/,
+    'query-параметр user не должен подменять роль приложения',
+  );
+  assert.throws(
+    () =>
+      loadWorkerConfig({
+        NODE_ENV: 'production',
+        APP_DATABASE_URL:
+          'postgres://uyut_app:secret@db:5432/uyut?user=uyut_app&user=uyut',
+      }),
+    /uyut_app/,
+    'pg берёт последний user; проверяться должны все значения',
+  );
+  assert.throws(
+    () =>
+      loadWorkerConfig({
+        NODE_ENV: 'production',
+        APP_DATABASE_URL: 'postgres://uyut%zz_app:secret@db:5432/uyut',
+      }),
+    /APP_DATABASE_URL/,
+    'некорректное кодирование не должно давать URIError',
+  );
+  assert.throws(
+    () => loadWorkerConfig({ APP_DATABASE_URL: 'http://u:p@host/db' }),
+    (err) => /APP_DATABASE_URL/.test(err.message) && !err.message.includes('http://u:p@host/db'),
+  );
+});
+
 test('значения по умолчанию outbox и heartbeat', () => {
   const cfg = loadWorkerConfig({ DATABASE_URL: URL_OK }, { includeMax: false });
   assert.equal(cfg.outbox.pollIntervalMs, 1000);

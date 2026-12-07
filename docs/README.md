@@ -73,10 +73,12 @@ User Stories и правила декомпозиции. Декомпозици�
   `request.status_changed` так же атомарно. Публичный `POST /api/feedback`
   переключён на БД (US-02/T-05): заявка сохраняется до ответа клиенту,
   `Idempotency-Key` защищает повторную отправку JS-формы (повтор без JS —
-  TD-022), в MAX уходит только outbox через worker. Если `DATABASE_URL` не
-  задан, статика и health работают, а приём заявок отвечает `503`.
+  TD-022), в MAX уходит только outbox через worker. Если `APP_DATABASE_URL`
+  не задан, статика и health работают, а приём заявок отвечает `503`.
 - Платформа PostgreSQL готова: сервис `db`, пул, миграции, тестовая БД и
-  integration-тесты (`npm run db:migrate`, `npm run test:db`).
+  integration-тесты (`npm run db:migrate`, `npm run test:db`). API и worker
+  ходят ролью `uyut_app` без владения таблицами и DDL (TD-006 закрыт);
+  миграции и бэкапы — владельцем `POSTGRES_USER`.
 - Ежедневные бэкапы PostgreSQL готовы (US-23/T-01): `deploy/backup.sh` делает
   `pg_dump` из контейнера `db`, сжимает и шифрует AES-256 ключом с правами
   `600`, проверяет архив через `pg_restore --list`, требует отдельный диск от
@@ -97,15 +99,15 @@ User Stories и правила декомпозиции. Декомпозици�
   том же процессе и два worker'а покрыты integration-тестами; дубль после
   рестарта остаётся известным ограничением R1 (TD-020). Retention отправленных
   событий — `pruneSentOutboxEvents` с dry-run по `sent_at` (US-05/T-06,
-  политика — US-24/T-02). Для запуска нужны `DATABASE_URL`, `MAX_BOT_TOKEN` и
-  `MAX_CHAT_ID`.
+  политика — US-24/T-02). Для запуска нужны `APP_DATABASE_URL`,
+  `MAX_BOT_TOKEN` и `MAX_CHAT_ID`.
 - Health/readiness готовы (US-23/T-03): `GET /api/health` — liveness без
   изменений; `GET /api/ready` проверяет БД, миграции, свежесть heartbeat
   worker'а и переполнение/lag outbox (`ok/degraded/failing`, `failing` → 503,
   пустая очередь — норма; снаружи ограничен `limit_req`, TD-033 закрыт).
   Worker пишет heartbeat в `worker_heartbeats` каждые 30 с; отдельный
   health — `node apps/worker/cli.js health` (healthcheck в compose).
-  Опечатка в `DATABASE_URL` падает на старте (TD-023 закрыт). Контракт —
+  Опечатка в строке подключения падает на старте (TD-023 закрыт). Контракт —
   [`backend.md`](backend.md#readiness-us-23t-03).
 - Метрики и алерты готовы (US-23/T-04/T-05): `GET /api/metrics` закрыт
   токеном и nginx (scrape только из внутренней сети); контур алертов —

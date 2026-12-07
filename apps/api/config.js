@@ -4,6 +4,7 @@
 // выносится; MAX-часть общая с worker (packages/max/src/config.js).
 import { loadMaxConfig } from '../../packages/max/src/config.js';
 import { validateDatabaseUrl } from '../../packages/core/src/db/pool.js';
+import { assertAppRoleDatabaseUrl } from '../../packages/core/src/db/app-url.js';
 
 // Целое число из env в диапазоне [min, max]; max не задан — только нижняя граница.
 function readInt(env, name, fallback, min, max) {
@@ -53,13 +54,31 @@ export function loadConfig(env = process.env) {
   const rateLimitMax = readInt(env, 'RATE_LIMIT_MAX', 20, 1, 100);
   const rateLimitWindowMs = readInt(env, 'RATE_LIMIT_WINDOW_MS', 600000, 60000, 3600000);
 
-  // Без DATABASE_URL сервер отдаёт статику и health, а приём заявок
-  // отвечает 503: пул не создаётся и процесс не падает на старте.
+  // Без базы сервер отдаёт статику и health, а приём заявок отвечает 503:
+  // пул не создаётся и процесс не падает на старте.
+  //
+  // TD-006: приложение обязано ходить ролью uyut_app. В Docker compose задаёт
+  // обе переменные одинаковой ролью (DATABASE_URL — для отката на предыдущий
+  // образ), а на хосте APP_DATABASE_URL приходит из .env. В production
+  // отсутствие APP_DATABASE_URL при настроенной БД — ошибка старта, иначе
+  // приложение молча подключилось бы владельцем схемы.
+  const appDatabaseUrl = String(env.APP_DATABASE_URL || '').trim();
+  const databaseUrl = appDatabaseUrl || String(env.DATABASE_URL || '').trim();
+  if (nodeEnv === 'production' && databaseUrl && !appDatabaseUrl) {
+    throw new Error(
+      'APP_DATABASE_URL обязателен в production: приложение подключается ролью uyut_app, а не владельцем схемы.',
+    );
+  }
   // Заданная строка валидируется сразу (TD-023): опечатка падает на старте,
   // значение в сообщении не раскрывается.
-  const databaseUrl = String(env.DATABASE_URL || '').trim();
   if (databaseUrl) {
-    validateDatabaseUrl(databaseUrl);
+    validateDatabaseUrl(databaseUrl, appDatabaseUrl ? 'APP_DATABASE_URL' : 'DATABASE_URL');
+  }
+  // TD-006: в production APP_DATABASE_URL должен вести именно ролью uyut_app,
+  // а не владельцем. Проверяются и username в URL, и все query-параметры user:
+  // pg/libpq позволяют переопределить пользователя в строке подключения.
+  if (nodeEnv === 'production' && appDatabaseUrl) {
+    assertAppRoleDatabaseUrl(appDatabaseUrl);
   }
 
   // Пороги /api/ready (US-23/T-03): свежесть heartbeat, переполнение и lag

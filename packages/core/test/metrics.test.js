@@ -52,7 +52,10 @@ async function seedEvents(count) {
 test('сбор по живой БД: статусы очереди, ошибки по кодам, heartbeat', async () => {
   await resetAndMigrate(pool);
   await seedEvents(3);
-  const now = new Date();
+  // next_attempt_at выставляется часами БД (DEFAULT now()), а claim — часами
+  // процесса. Небольшой запас вперёд убирает флейк при расхождении на мс
+  // (TD-018); для теста метрик это не меняет сценарий.
+  const now = new Date(Date.now() + 1000);
   const claimed = await withTransaction(pool, (client) =>
     claimOutboxBatch(client, { limit: 3, now, leaseMs: 60_000 }),
   );

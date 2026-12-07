@@ -167,6 +167,7 @@ test(
       env: {
         ...process.env,
         DATABASE_URL: `postgres://uyut:test-password@127.0.0.1:${hostPort}/uyut`,
+        POSTGRES_APP_PASSWORD: 'test-app-password-123',
       },
       timeout: 120_000,
     });

@@ -41,8 +41,10 @@
 mkdir -p /tmp/uyut-drill && cd /tmp/uyut-drill
 # compose.yml: db (postgres:16-alpine, POSTGRES_PASSWORD из .env) + app
 # (uyut-app:${IMAGE_TAG}, порт 127.0.0.1:8899:3000, NODE_ENV=development,
-# DATABASE_URL на db:5432, READY_HEARTBEAT_MAX_AGE_MS=0)
-umask 077; printf 'POSTGRES_PASSWORD=%s\nIMAGE_TAG=<новый sha>\n' "$(openssl rand -hex 16)" > .env
+# APP_DATABASE_URL и DATABASE_URL на роль uyut_app, READY_HEARTBEAT_MAX_AGE_MS=0)
+# + migrate (владельческий DATABASE_URL, профиль tools).
+umask 077; printf 'POSTGRES_PASSWORD=%s\nPOSTGRES_APP_PASSWORD=%s\nIMAGE_TAG=<новый sha>\n' \
+  "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .env
 # каталог migrations-additive: копия packages/core/migrations + аддитивная
 # следующая миграция (например, ALTER TABLE requests ADD COLUMN compat_drill text)
 # каталог migrations-broken: то же + ещё одна (CREATE TABLE ...; SELECT 1/0;)
@@ -53,19 +55,19 @@ docker build -t uyut-app:<новый sha> .
 Шаги и критерии:
 
 1. `docker compose up -d --wait db`; миграции новым образом:
-   `docker compose run --rm --no-deps app node packages/core/src/db/cli.js migrate`;
+   `docker compose --profile tools run --rm --no-deps migrate`;
    `docker compose up -d --wait app`.
 2. Заявка через форму (`POST /api/feedback`, дата в будущем) → `200`;
    строка в `requests` есть.
 3. Аддитивная миграция поверх данных:
-   `docker compose run --rm --no-deps -v $PWD/migrations-additive:/app/packages/core/migrations:ro app node packages/core/src/db/cli.js migrate`
+   `docker compose --profile tools run --rm --no-deps -v $PWD/migrations-additive:/app/packages/core/migrations:ro migrate`
    → применена только новая.
 4. **Откат**: `IMAGE_TAG=<старый sha> docker compose up -d --no-deps --wait app`.
    Критерии: app healthy; `/api/health` ok; `/api/ready` ok — блок
    `migrations` ok при `applied` больше ожидаемой версии старого образа
    (схема новее образа — не сбой); статика `200`; новая заявка → `200`;
    старые строки не повреждены, новая колонка пуста.
-5. **Упавшая миграция**: тот же запуск CLI с `migrations-broken` → код 1,
+5. **Упавшая миграция**: тот же запуск `migrate` с `migrations-broken` → код 1,
    `schema_migrations` на прежней версии, таблицы из упавшей миграции нет,
    форма продолжает принимать заявки.
 6. **Roll-forward**: `IMAGE_TAG=<новый sha> docker compose up -d --no-deps --wait app`

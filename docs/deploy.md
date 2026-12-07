@@ -49,9 +49,12 @@
 - MAX-бот зарегистрирован, токен получен; канал руководителя создан, бот
   добавлен администратором с правом публикации.
 - `MAX_CHAT_ID` получен через `npm run max:chat-id`.
-- В `.env` заданы `POSTGRES_PASSWORD`, `DATABASE_URL` и `TEST_DATABASE_URL`
-  (см. `.env.example`); пароль в репозиторий не попадает. Пароль должен быть
-  URL-безопасным: compose собирает из него `DATABASE_URL` для контейнера.
+- В `.env` заданы `POSTGRES_PASSWORD`, `POSTGRES_APP_PASSWORD`,
+  `DATABASE_URL`, `APP_DATABASE_URL` и `TEST_DATABASE_URL`
+  (см. `.env.example`); пароли в репозиторий не попадают. Оба пароля должны
+  быть URL-безопасными: compose собирает из них строки подключения для
+  контейнеров. `POSTGRES_USER` — владелец схемы (миграции/бэкапы); API и
+  worker ходят ролью `uyut_app` (TD-006).
 - На хосте рядом с `docker-compose.yml`: `.env` (права 600) и
   `certs/russian_trusted.pem`.
 
@@ -60,13 +63,13 @@
 ```bash
 cp .env.example .env
 # заполнить MAX_BOT_TOKEN, MAX_CHAT_ID, SITE_ORIGIN=https://uyutengels.ru,
-# NODE_ENV=production, POSTGRES_PASSWORD, DATABASE_URL, TEST_DATABASE_URL;
-# при желании ACME_EMAIL
+# NODE_ENV=production, POSTGRES_PASSWORD, POSTGRES_APP_PASSWORD,
+# DATABASE_URL, APP_DATABASE_URL, TEST_DATABASE_URL; при желании ACME_EMAIL
 # положить CA в certs/russian_trusted.pem
 docker compose config -q
 docker compose up -d --wait db               # PostgreSQL + создание тестовой БД
 ./deploy/init-letsencrypt.sh          # сборка, сертификат, HTTPS
-docker compose run --rm --no-deps app node packages/core/src/db/cli.js migrate
+docker compose --profile tools run --rm --no-deps migrate
 docker compose up -d --wait worker    # outbox → MAX после появления схемы
 curl https://uyutengels.ru/api/health
 ```
@@ -94,10 +97,19 @@ HTTPS. Если проверять через compose, валидная заяв
 
 ## Что задаёт compose
 
-- `env_file: .env` — секреты и общие настройки.
-- Поверх `.env`: `HOST=0.0.0.0`, `PORT=3000`, `PUBLIC_DIR=/app/public`,
+- `app`/`worker` получают переменные **явно**, без `env_file: .env`: в их
+  окружение не попадают `POSTGRES_PASSWORD`, `DATABASE_URL` владельца и
+  прочие админские секреты.
+- `APP_DATABASE_URL` и `DATABASE_URL` для `app`/`worker` собираются из
+  `POSTGRES_APP_PASSWORD` и указывают на роль `uyut_app`. `DATABASE_URL`
+  оставлен для отката на образ до TD-006: старый код читает его и работает
+  той же ролью.
+- `HOST=0.0.0.0`, `PORT=3000`, `PUBLIC_DIR=/app/public`,
   `TRUST_PROXY=1`, `NODE_EXTRA_CA_CERTS=/certs/russian_trusted.pem`,
   `NODE_ENV=production` (можно переопределить).
+- `migrate` — отдельный сервис, получающий только владельческий `DATABASE_URL`
+  и `POSTGRES_APP_PASSWORD` (без `env_file`); запускается только явно. Он
+  применяет миграции, создаёт/настраивает роль `uyut_app` и раздаёт права.
 - CA монтируется read-only в `/certs/russian_trusted.pem`; в образ не
   копируется.
 - Healthcheck `app` — `wget http://127.0.0.1:3000/api/health`, каждые 30 с.
@@ -110,21 +122,24 @@ HTTPS. Если проверять через compose, валидная заяв
   (`POSTGRES_PORT`, по умолчанию `5432`), наружу БД не доступна.
   `deploy/postgres/init/01-test-db.sh` при первом создании тома создаёт
   тестовую БД `POSTGRES_TEST_DB` (`uyut_test`).
-- `app` получает `DATABASE_URL` от compose с хостом `db:5432`; строка в `.env`
-  с `127.0.0.1` нужна скриптам на хосте. До US-02 приложение работает без БД,
-  поэтому `depends_on` на `db` у `app` не задан.
+- `app` получает `APP_DATABASE_URL`/`DATABASE_URL` от compose с хостом
+  `db:5432` и ролью `uyut_app`; строки в `.env` с `127.0.0.1` нужны скриптам
+  на хосте. Владельческий `DATABASE_URL` в контейнер `app` не попадает.
 - `worker` использует тот же образ `uyut-app:${IMAGE_TAG:-latest}`, но
   запускается командой `node apps/worker/index.js`. Он стартует после healthy
-  `db`, получает `DATABASE_URL`, CA и MAX-переменные из `.env`; портов наружу
-  не публикует. Без `MAX_BOT_TOKEN`/`MAX_CHAT_ID` worker завершается на старте,
-  не забирая события в `dead`. Healthcheck — `node apps/worker/cli.js health`
-  (US-23/T-03): БД и свежесть heartbeat в таблице `worker_heartbeats`.
+  `db`, получает `APP_DATABASE_URL`, CA и MAX-переменные; владельческих
+  секретов БД в его окружении нет. Без `MAX_BOT_TOKEN`/`MAX_CHAT_ID` worker
+  завершается на старте, не забирая события в `dead`. Healthcheck —
+  `node apps/worker/cli.js health` (US-23/T-03): БД и свежесть heartbeat в
+  таблице `worker_heartbeats`.
+- Сервис `migrate` с профилем `tools` в обычном `up` не стартует; запускается
+  явно (`docker compose --profile tools run --rm --no-deps migrate`).
 - Сервис `certbot` с профилем `tools` в обычном `up` не стартует; запускается
   явно (`docker compose run --rm certbot ...`).
 - `stop_grace_period: 30s` — `app` завершает активные запросы, `worker` —
   текущую пачку outbox.
-- Образ тегируется `uyut-app:${IMAGE_TAG:-latest}` и общий для `app`/`worker`;
-  rollback — по тегу.
+- Образ тегируется `uyut-app:${IMAGE_TAG:-latest}` и общий для
+  `app`/`worker`/`migrate`; rollback — по тегу.
 
 ## PostgreSQL
 
@@ -132,16 +147,18 @@ HTTPS. Если проверять через compose, валидная заяв
 
 ```bash
 docker compose up -d --wait db
-docker compose run --rm --no-deps app node packages/core/src/db/cli.js migrate
+docker compose --profile tools run --rm --no-deps migrate
 TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run test:db
 ```
 
-- `DATABASE_URL` и `TEST_DATABASE_URL` — в `.env`; обе строки смотрят на
-  `127.0.0.1:${POSTGRES_PORT:-5432}`.
-- В контейнере `app` compose переопределяет `DATABASE_URL` на `db:5432`:
-  строка из `.env` нужна скриптам и тестам на хосте.
-- Миграции на сервере запускаются внутри образа `app` (там есть
-  `packages/core` и `pg`), а не через host-Node.
+- `DATABASE_URL` — рабочая БД владельцем; `APP_DATABASE_URL` — рабочая БД
+  ролью `uyut_app`; `TEST_DATABASE_URL` — тестовая БД. Все строки в `.env`
+  смотрят на `127.0.0.1:${POSTGRES_PORT:-5432}`.
+- `DATABASE_URL` нужен миграциям и тестам на хосте; API/worker читают
+  `APP_DATABASE_URL` (в compose обе переменные указывают на `uyut_app`).
+- Миграции на сервере запускаются сервисом `migrate` внутри образа `app`
+  (там есть `packages/core` и `pg`), а не через host-Node. Пароль роли
+  приложения выставляет `db:migrate` из `POSTGRES_APP_PASSWORD`.
 - Тестовая БД создаётся init-скриптом только при первом создании тома
   `pgdata`. Если том уже был создан без неё, выполнить
   `docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" "$POSTGRES_TEST_DB"'`
@@ -151,6 +168,45 @@ TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run tes
 - Порт `5432` публикуется только на loopback (сознательный компромисс для
   миграций и `test:db` с хоста). Бэкап и восстановление порт не используют:
   они ходят через `docker compose exec` (TD-003).
+
+## Роли PostgreSQL (TD-006)
+
+- `POSTGRES_USER` — владелец схемы: миграции (`migrate`) и бэкапы.
+- `uyut_app` — роль API/worker: только DML на данные, без владения таблицами,
+  DDL и возможности отключить append-only триггеры. Пароль — из
+  `POSTGRES_APP_PASSWORD`, в SQL-файлах приложения его нет; при
+  `log_statement=all` PostgreSQL запишет `ALTER ROLE ... PASSWORD` в
+  серверный лог (на время миграции этот режим не включать).
+- Роль создаёт и настраивает `db:migrate` (миграции `0011`/`0012` +
+  идемпотентный провижининг): снимает ранее выданные лишние права, выдаёт DML,
+  а критичные триггеры читают `public.*` с `search_path = pg_catalog`, чтобы
+  временная таблица не подменила политику/историю. Владельческих
+  `POSTGRES_PASSWORD`/`DATABASE_URL` в окружении `app`/`worker` нет.
+
+Одноразовый переход на прод-БД после сборки нового образа, **до**
+переключения `app`/`worker`:
+
+```bash
+# 1. Сгенерировать URL-безопасный пароль и добавить в .env:
+#    POSTGRES_APP_PASSWORD=<64 hex>
+#    APP_DATABASE_URL=postgres://uyut_app:<пароль>@127.0.0.1:5432/uyut
+# 2. Применить миграции и выдать пароль/права роли (тот же образ, что у релиза;
+#    если релиз собран без тега — IMAGE_TAG=latest):
+cd /<project-dir>
+TAG=$(git rev-parse --short HEAD)
+IMAGE_TAG=$TAG docker compose --profile tools run --rm --no-deps migrate
+# 3. Пересоздать app/worker с новым окружением:
+IMAGE_TAG=$TAG docker compose up -d --force-recreate --no-deps app worker
+# 4. Проверить:
+docker compose exec app node packages/core/src/db/cli.js whoami
+# {"user":"uyut_app","superuser":"off"}
+docker compose exec app sh -c 'test -z "${POSTGRES_PASSWORD:-}" && echo owner-credentials-absent'
+```
+
+Откат образа до TD-006 безопасен: `app`/`worker` по-прежнему получают
+`DATABASE_URL`, указывающий на `uyut_app`, а старый код читает именно его.
+Если меняли `POSTGRES_APP_PASSWORD`, после `migrate` пересоздайте `app` и
+`worker`, чтобы они получили новый пароль.
 
 ## Бэкапы PostgreSQL
 
@@ -548,17 +604,15 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
    cd /<project-dir>
    TAG=$(git rev-parse --short HEAD)
    IMAGE_TAG=$TAG docker compose build app
+   # Если в релизе есть новые миграции — до переключения app:
+   IMAGE_TAG=$TAG docker compose --profile tools run --rm --no-deps migrate
    IMAGE_TAG=$TAG docker compose up -d --no-deps app worker
    ```
 
    Сборка идёт **до** остановки старого контейнера: если build упал, прод
    продолжает работать на предыдущем образе. Тег `<sha>` нужен для отката.
-
-   Если в релизе есть новые миграции, применить их до переключения `app`:
-
-   ```bash
-   docker compose run --rm --no-deps app node packages/core/src/db/cli.js migrate
-   ```
+   `migrate` использует тот же `IMAGE_TAG`; без него compose возьмёт
+   `latest`, который может быть старым.
 
 4. Если менялся только nginx/compose:
 
@@ -703,8 +757,9 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ## Ограничения
 
 - Платформа PostgreSQL и outbox готовы, публичная форма сохраняет заявку в БД
-  (US-02/T-05), а в MAX её доставляет worker из outbox. Если `DATABASE_URL` не
-  задан, статика и health работают, а приём заявок отвечает `503`.
+  (US-02/T-05), а в MAX её доставляет worker из outbox. Если
+  `APP_DATABASE_URL` не задан, статика и health работают, а приём заявок
+  отвечает `503`.
 - HTTP-слой не ретраит запись в БД: при ошибке пользователь получает `503` и
   может повторить сам; повторная отправка с тем же `Idempotency-Key` не создаёт
   вторую заявку. Worker повторяет события из outbox; остаточный риск дубля

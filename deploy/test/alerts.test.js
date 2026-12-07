@@ -900,7 +900,11 @@ test('алерты: SQL enqueue совместим со схемой outbox на
 
   // Миграции — host-Node, как db:migrate (порт опубликован на loopback).
   const migrate = run('node', [path.join(ROOT, 'packages/core/src/db/cli.js'), 'migrate'], {
-    env: { ...process.env, DATABASE_URL: databaseUrl },
+    env: {
+      ...process.env,
+      DATABASE_URL: databaseUrl,
+      POSTGRES_APP_PASSWORD: 'test-app-password-123',
+    },
     timeout: 120_000,
   });
   assert.equal(migrate.status, 0, `migrate: ${migrate.stderr}`);

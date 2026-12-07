@@ -37,15 +37,21 @@ CLI. HTTP-слой заявок в MAX не ходит.
 | `packages/core/src/db/pool.js` | Пул `pg`, `query`, `withTransaction`, закрытие пула |
 | `packages/core/src/db/errors.js` | `DatabaseError`, `DatabaseUnavailableError`, коды |
 | `packages/core/src/db/migrate.js` | Runner миграций, `schema_migrations`, advisory lock, checksum |
+| `packages/core/src/db/app-url.js` | Проверка `APP_DATABASE_URL`: роль `uyut_app` и все `user`-параметры (TD-006) |
+| `packages/core/src/db/roles.js` | Роль приложения `uyut_app`: пароль, права, идемпотентный провижининг (TD-006) |
 | `packages/core/src/db/reset.js` | Пересоздание схемы `public` для dev/test |
-| `packages/core/src/db/cli.js` | `npm run db:migrate`, `npm run db:reset` |
+| `packages/core/src/db/cli.js` | `npm run db:migrate`, `db:reset`, `db:whoami` |
 | `packages/core/migrations/` | Нумерованные SQL-миграции, только вперёд |
 | `packages/core/test/` | Integration-тесты и helper тестовой БД |
 
 Конфигурация:
 
-- `DATABASE_URL` — рабочая БД; `TEST_DATABASE_URL` — отдельная тестовая БД.
-  Пароль и имя БД задаются `POSTGRES_*` в `.env`, образец — `.env.example`.
+- `DATABASE_URL` — рабочая БД **владельцем схемы**: ей ходят миграции
+  (`db:migrate`) и тесты. `TEST_DATABASE_URL` — отдельная тестовая БД.
+- `APP_DATABASE_URL` — рабочая БД **ролью приложения `uyut_app`**: её
+  используют API и worker. `POSTGRES_APP_PASSWORD` — пароль этой роли
+  (URL-безопасный, как и `POSTGRES_PASSWORD`). Пароли и имя БД задаются
+  `POSTGRES_*` в `.env`, образец — `.env.example`.
 - Локально БД поднимается сервисом `db` (`postgres:16-alpine`); порт
   публикуется только на `127.0.0.1`. Тестовая БД создаётся init-скриптом
   `deploy/postgres/init/01-test-db.sh` при первом создании тома.
@@ -54,9 +60,46 @@ CLI. HTTP-слой заявок в MAX не ходит.
   переводит его в `503`, процесс не падает. `POST /api/feedback` сохраняет
   заявку до ответа клиенту, поэтому недоступная БД — `503`, а не потеря
   заявки. Отдельный readiness с проверкой БД — US-23/T-03.
-- `DATABASE_URL` не обязателен для старта API: без него статика и `/api/health`
-  работают, а приём заявок отвечает `503` «Отправка заявок пока не настроена».
-  В production compose всегда передаёт `DATABASE_URL`.
+- Без `APP_DATABASE_URL` (и без `DATABASE_URL`) стартует только статика и
+  `/api/health`, а приём заявок отвечает `503` «Отправка заявок пока не
+  настроена». В production compose всегда передаёт `APP_DATABASE_URL` и
+  `DATABASE_URL`, обе — ролью `uyut_app`; без `APP_DATABASE_URL` при
+  настроенной БД процесс падает на старте (TD-006).
+
+### Роль приложения (TD-006)
+
+Миграции и бэкапы выполняются под `POSTGRES_USER` — владельцем схемы. API и
+worker ходят отдельной ролью `uyut_app`:
+
+- только DML на данные и последовательности; нет владения таблицами, `CREATE`
+  на схему `public`, `TRUNCATE`, `REFERENCES` и `TRIGGER`;
+- `audit_events`: `SELECT`/`INSERT`/`DELETE` (удаление — только retention-
+  триггером по утверждённому сроку), без `UPDATE`;
+- `requests` без `DELETE`, `request_status_history` без `UPDATE`/`DELETE`;
+  `worker_heartbeats`/`retention_state` без `DELETE`;
+- `retention_policy`, `consent_versions`, `schema_migrations` — только чтение;
+  `settings_versions` — вставка через триггер без `UPDATE`/`DELETE`;
+- роль не является участником роли-владельца, поэтому `SET ROLE` не возвращает
+  DDL;
+- триггерные функции аудита/истории настроек/услуг читают `public.*` и
+  исполняются с `search_path = pg_catalog`: временная таблица `pg_temp` не
+  подменяет политику retention или историю.
+
+Миграция `0011_app_role.sql` создаёт роль и раздаёт права; `0012` закрывает
+подмену через `search_path`. Пароль задаёт `db:migrate` из
+`POSTGRES_APP_PASSWORD`; повторный запуск идемпотентен. На время миграции не
+включайте `log_statement=all`: PostgreSQL запишет текст
+`ALTER ROLE ... PASSWORD` в серверный лог. После восстановления бэкапа
+(`pg_restore --no-owner --no-acl`) обязательно выполнить `db:migrate`: он не
+применит уже накатанные миграции, но создаст роль и повторно раздаст права.
+
+Проверка на сервере:
+
+```bash
+docker compose exec app node packages/core/src/db/cli.js whoami
+# {"user":"uyut_app","superuser":"off"}
+docker compose exec app sh -c 'test -z "${POSTGRES_PASSWORD:-}" && echo owner-credentials-absent'
+```
 
 Миграции:
 
@@ -75,13 +118,16 @@ CLI. HTTP-слой заявок в MAX не ходит.
 Команды:
 
 ```bash
-docker compose up -d --wait db       # локальная БД (в .env задан POSTGRES_PASSWORD)
-npm run db:migrate            # применить миграции; повторный запуск безопасен
+docker compose up -d --wait db       # локальная БД (в .env заданы POSTGRES_PASSWORD и POSTGRES_APP_PASSWORD)
+npm run db:migrate            # миграции + роль uyut_app; повторный запуск безопасен
+npm run db:whoami             # кем подключено приложение: user/superuser
 ALLOW_DB_RESET=1 npm run db:reset  # пересоздать схему public и применить миграции
 npm test                      # unit/API-тесты, БД не нужна
 TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run test:db
 ```
 
+`db:migrate` требует `POSTGRES_APP_PASSWORD` и выставляет пароль роли
+`uyut_app`; без него команда падает до применения миграций.
 `db:reset` удаляет данные и всегда требует явного `ALLOW_DB_RESET=1`.
 `test:db` не читает `.env`: `TEST_DATABASE_URL` передаётся явно, имя БД должно
 оканчиваться на `test`, `test_tNN` или `test_audit` — отдельная БД
@@ -89,10 +135,11 @@ TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run tes
 `uyut_test_audit`). Тестовый helper дополнительно отказывается
 работать, если строка совпадает с `DATABASE_URL`.
 
-В контейнере миграции запускаются тем же CLI:
+В контейнере миграции запускаются отдельным сервисом `migrate` под
+владельцем схемы (у `app`/`worker` владельческих прав нет):
 
 ```bash
-docker compose run --rm --no-deps app node packages/core/src/db/cli.js migrate
+docker compose --profile tools run --rm --no-deps migrate
 ```
 
 ## Маршруты
@@ -547,10 +594,11 @@ Worker — отдельный процесс `apps/worker` с циклом и gr
   только `admin`/`owner`, переводит `dead` в `failed` с `attempts = 0` и пишет
   аудит `outbox.dead_retry` в той же транзакции. HTTP/UI — US-13.
 - **CLI.** `npm run worker:stats`; `npm run worker:retry -- <id> --actor <id>
-  --role admin|owner`. Для запуска процесса нужны `DATABASE_URL`,
+  --role admin|owner`. Для запуска процесса нужны `APP_DATABASE_URL`,
   `MAX_BOT_TOKEN` и `MAX_CHAT_ID`; без настроенного MAX worker завершается на
   старте, чтобы не переводить события в `dead` с кодом `max_config`.
-- **Конфигурация.** `DATABASE_URL`; MAX-переменные из раздела «Клиент MAX»;
+- **Конфигурация.** `APP_DATABASE_URL` (в production обе строки — роль
+  `uyut_app`); MAX-переменные из раздела «Клиент MAX»;
   `OUTBOX_POLL_MS` (1000), `OUTBOX_BATCH_SIZE` (20), `OUTBOX_LEASE_MS` (60000),
   `OUTBOX_MAX_ATTEMPTS` (8), `OUTBOX_RETRY_BASE_MS` (1000),
   `OUTBOX_RETRY_MAX_MS` (300000), `OUTBOX_HEARTBEAT_MS` (30000).
@@ -664,7 +712,7 @@ const { request, changed, event } = await transitionRequest(id, to, {
 | `422` | ошибка поля | текст из каталога ниже + `field` |
 | `429` | превышен rate limit | «Слишком много заявок. Попробуйте позже или позвоните в мастерскую.» + `Retry-After` |
 | `500` | непредвиденное исключение | «Внутренняя ошибка. Позвоните в мастерскую.» |
-| `503` | `DATABASE_URL` не задан | «Отправка заявок пока не настроена. Пожалуйста, позвоните в мастерскую.» |
+| `503` | `APP_DATABASE_URL` не задан | «Отправка заявок пока не настроена. Пожалуйста, позвоните в мастерскую.» |
 | `503` | БД недоступна или запись откатилась | «Не удалось отправить заявку. Позвоните в мастерскую или повторите попытку позже.» |
 
 Тексты `422`:
@@ -835,7 +883,7 @@ outbox worker'а (метрики US-23).
 
 | Проверка | Код | Статус | Смысл |
 |---|---|---|---|
-| БД | `db_not_configured` | failing | `DATABASE_URL` не задан |
+| БД | `db_not_configured` | failing | `APP_DATABASE_URL` не задан |
 | БД | `db_unavailable` | failing | соединение не удалось; остальные проверки не выполняются |
 | Миграции | `migrations_missing` | failing | нет `schema_migrations` или она пуста |
 | Миграции | `migrations_pending` | degraded | схема старше миграций образа (`applied` < `expected`) |
@@ -1003,7 +1051,8 @@ argv/логах, конфигурация, flock, SQL enqueue на реальн�
 | `HOST` | `127.0.0.1` | — | Bind; в Docker `0.0.0.0` |
 | `SITE_ORIGIN` | — | URL | Разрешённый Origin; в production обязателен `https` |
 | `PUBLIC_DIR` | `process.cwd()` (локально задаётся `apps/web`) | — | Корень статики |
-| `DATABASE_URL` | — | postgres URL | Рабочая БД; без неё приём заявок отвечает `503`; опечатка падает на старте (TD-023) |
+| `APP_DATABASE_URL` | — | postgres URL | Рабочая БД ролью `uyut_app` для API/worker; в production обязательна при настроенной БД; опечатка падает на старте (TD-023) |
+| `DATABASE_URL` | — | postgres URL | Рабочая БД владельцем: миграции и тесты (не для API/worker); в контейнерах app/worker указывает на `uyut_app` для отката |
 | `READY_HEARTBEAT_MAX_AGE_MS` | `90000` | 0–3600000 | Порог свежести heartbeat worker в `/api/ready`; 0 — проверка отключена |
 | `READY_OUTBOX_MAX_PENDING` | `1000` | 1–1000000 | Порог переполнения очереди в `/api/ready` |
 | `READY_OUTBOX_MAX_LAG_SEC` | `900` | 1–86400 | Порог lag старейшего неотправленного события |
@@ -1037,7 +1086,7 @@ argv/логах, конфигурация, flock, SQL enqueue на реальн�
   nginx. При прямом запуске Node без прокси оставить `0`, иначе клиент сможет
   подделать `X-Forwarded-For` и обойти rate limit.
 - Без переменных из `.env` локальный запуск возможен, но заявки не
-  принимаются (`503` без `DATABASE_URL`), а без MAX worker не доставит
+  принимаются (`503` без `APP_DATABASE_URL`), а без MAX worker не доставит
   накопленные события.
 
 ## Сертификат Минцифры
@@ -1118,7 +1167,9 @@ TZ=UTC npm test     # проверка независимости дат от TZ
 работать, если строка совпадает с `DATABASE_URL`.
 
 `npm run test:db` покрывает миграции с нуля, advisory lock, checksum, порядок
-версий, откат транзакции и недоступную БД.
+версий, откат транзакции, недоступную БД и границу прав роли `uyut_app`
+(`packages/core/test/db-roles.test.js`): DDL/триггеры/UPDATE аудита запрещены,
+заявка/outbox/retention под ролью приложения работают.
 
 Оба прогона выполняет CI (`.github/workflows/ci.yml`) на push в `main` и pull
 request: сервис `postgres:16-alpine`, отдельная БД `uyut_test`, `TZ=UTC`.

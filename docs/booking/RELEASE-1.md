@@ -187,12 +187,13 @@ US-01/T-01
 1. **Подготовка VDS.** Проверить диск, память, место под том PostgreSQL и
    бэкапы. Снять снапшот VDS или иную точку возврата. Сохранить текущий
    `.env` и тег образа.
-2. **Конфигурация.** Добавить `DATABASE_URL`, параметры PostgreSQL и бэкапов.
+2. **Конфигурация.** Добавить `DATABASE_URL`, `APP_DATABASE_URL`,
+   `POSTGRES_APP_PASSWORD`, параметры PostgreSQL и бэкапов.
    Секреты — только в env/секретах, не в репозитории. PostgreSQL не публиковать
    наружу. Поднять БД: `docker compose up -d --wait db`, дождаться healthy.
 3. **Миграции.** Прогнать на копии прод-БД. Затем на проде: собрать новый
    образ `app` (старый продолжает работать) и выполнить
-   `docker compose run --rm --no-deps app node packages/core/src/db/cli.js migrate`.
+   `docker compose --profile tools run --rm --no-deps migrate`.
    Проверить `schema_migrations` и ключевые таблицы.
 4. **Деплой.** Выкатить новый образ app и worker. nginx и домен не меняются.
    `/api/feedback` начинает писать в БД.
