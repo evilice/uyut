@@ -76,6 +76,11 @@ const SERVICE_FIELDS = new Set([
 
 const RESOURCE_FIELDS = new Set(['id', 'name', 'active']);
 
+// Снимок обезличивания брони (US-04/T-01): только идентификатор и статус.
+// Адрес выезда — ПДн, в аудит не пишется. Поля команд брони добавит
+// US-04/T-02 вместе с доменными переходами.
+const BOOKING_FIELDS = new Set(['id', 'status', 'version']);
+
 const WORKING_HOURS_FIELDS = new Set([
   'id',
   'resourceId',
@@ -122,6 +127,7 @@ const OUTBOX_EVENT_FIELDS = new Set([
 
 export const AUDIT_ENTITY_FIELDS = {
   request: REQUEST_FIELDS,
+  booking: BOOKING_FIELDS,
   service: SERVICE_FIELDS,
   resource: RESOURCE_FIELDS,
   working_hours: WORKING_HOURS_FIELDS,

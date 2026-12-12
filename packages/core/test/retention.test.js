@@ -79,6 +79,51 @@ async function insertKey(requestId, key, expiresAt) {
   );
 }
 
+// Сцена под брони: ресурс, услуга, связь. Заявка создаётся на каждую бронь.
+// Услуга и связь создаются в одной транзакции: отложенный триггер
+// services_resource_required проверяется на COMMIT.
+async function insertBookingScene() {
+  await withTransaction(pool, async (client) => {
+    await client.query(
+      `INSERT INTO resources (id, name)
+       VALUES ('11111111-1111-1111-1111-111111111111', 'Мастерская')`,
+    );
+    await client.query(
+      `INSERT INTO services (id, slug, title, kind, duration_min, capacity_max)
+       VALUES ('22222222-2222-2222-2222-222222222222', 'service-test', 'Мастер-класс', 'workshop', 120, 8)`,
+    );
+    await client.query(
+      `INSERT INTO service_resources (service_id, resource_id)
+       VALUES ('22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111')`,
+    );
+  });
+}
+
+async function insertBooking({
+  status = 'completed',
+  address = 'Маяковского 47а',
+  endsAt = monthsAgo(13),
+  updatedAt = monthsAgo(13),
+} = {}) {
+  const requestId = await insertRequest({ status: 'confirmed', updatedAt });
+  const startsAt = new Date(endsAt.getTime() - 120 * 60_000);
+  const { rows } = await pool.query(
+    `INSERT INTO bookings (
+       request_id, resource_id, service_id, starts_at, ends_at,
+       occupied_starts_at, occupied_ends_at, duration_min, status,
+       created_by, address, updated_at
+     ) VALUES (
+       $1, '11111111-1111-1111-1111-111111111111',
+       '22222222-2222-2222-2222-222222222222', $2, $3,
+       $2, $3, 120, $4,
+       'admin', $5, $6
+     )
+     RETURNING id`,
+    [requestId, startsAt, endsAt, status, address, updatedAt],
+  );
+  return rows[0].id;
+}
+
 function typeReport(summary, dataType) {
   return summary.types.find((item) => item.dataType === dataType);
 }
@@ -110,7 +155,9 @@ test('dry-run считает кандидатов и ничего не меня�
   assert.equal(keys.matched, 1);
   assert.equal(keys.affected, 0);
 
-  assert.equal(typeReport(summary, 'bookings').skipped, 'table_absent');
+  const bookings = typeReport(summary, 'bookings');
+  assert.equal(bookings.action, 'anonymize');
+  assert.equal(bookings.matched, 0, 'броней в сцене нет');
   assert.equal(typeReport(summary, 'logs').handler, 'external');
   assert.equal(typeReport(summary, 'backups').handler, 'external');
   assert.equal(typeReport(summary, 'consent_versions').action, 'keep');
@@ -263,6 +310,112 @@ test('пачки: несколько заявок обрабатываются �
   const report = typeReport(summary, 'requests');
   assert.equal(report.affected, 3);
   assert.equal(report.batches, 2);
+});
+
+test('bookings: dry-run считает старые финальные брони с адресом', async () => {
+  await resetAndMigrate(pool);
+  await insertBookingScene();
+  await insertBooking();
+  await insertBooking({ address: null });
+  await insertBooking({ status: 'pending' });
+  await insertBooking({ status: 'confirmed' });
+  await insertBooking({ updatedAt: daysAgo(1) });
+  await insertBooking({ endsAt: new Date(NOW.getTime() + 30 * 24 * 60_000) });
+
+  const summary = await runRetention(pool, {
+    now: NOW,
+    dryRun: true,
+    types: ['bookings'],
+  });
+  const report = typeReport(summary, 'bookings');
+  assert.equal(report.action, 'anonymize');
+  assert.equal(report.matched, 1, 'только старая финальная бронь с адресом');
+  assert.equal(report.affected, 0);
+  assert.equal(report.skippedActive, 2, 'старые pending и confirmed не обезличиваются');
+
+  const rows = await pool.query('SELECT address FROM bookings WHERE address IS NOT NULL');
+  assert.equal(rows.rows.length, 5, 'dry-run ничего не меняет');
+});
+
+test('bookings: apply стирает адрес, повтор идемпотентен, аудит без ПДн', async () => {
+  await resetAndMigrate(pool);
+  await insertBookingScene();
+  const oldId = await insertBooking();
+  const noAddressId = await insertBooking({ address: null });
+  const activeId = await insertBooking({ status: 'pending' });
+  const confirmedId = await insertBooking({ status: 'confirmed' });
+  const recentId = await insertBooking({ updatedAt: daysAgo(1) });
+  const futureId = await insertBooking({
+    endsAt: new Date(NOW.getTime() + 30 * 24 * 60_000),
+  });
+
+  const summary = await runRetention(pool, {
+    now: NOW,
+    dryRun: false,
+    batchSize: 1,
+    types: ['bookings'],
+  });
+  const report = typeReport(summary, 'bookings');
+  assert.equal(report.matched, 1);
+  assert.equal(report.affected, 1);
+  assert.equal(report.batches, 1);
+
+  const anonymized = await pool.query(
+    'SELECT address, status, version FROM bookings WHERE id = $1',
+    [oldId],
+  );
+  assert.equal(anonymized.rows[0].address, null);
+  assert.equal(anonymized.rows[0].status, 'completed', 'статус сохраняется');
+  assert.equal(anonymized.rows[0].version, 2);
+
+  for (const id of [noAddressId, activeId, confirmedId, recentId, futureId]) {
+    const row = await pool.query('SELECT version FROM bookings WHERE id = $1', [id]);
+    assert.equal(row.rows[0].version, 1, 'нетронутая бронь не меняет версию');
+  }
+  assert.equal(report.skippedActive, 2, 'активные pending и confirmed пропущены');
+
+  const audit = await pool.query(
+    "SELECT entity_id, after FROM audit_events WHERE action = 'booking.anonymize'",
+  );
+  assert.equal(audit.rows.length, 1);
+  assert.equal(audit.rows[0].entity_id, oldId);
+  assert.equal(JSON.stringify(audit.rows[0].after).includes('Маяковского'), false);
+
+  const second = await runRetention(pool, {
+    now: NOW,
+    dryRun: false,
+    types: ['bookings'],
+  });
+  assert.equal(typeReport(second, 'bookings').affected, 0, 'повтор не меняет данные');
+
+  assert.equal(JSON.stringify(summary).includes('Маяковского'), false, 'ПДн в отчёте');
+});
+
+test('bookings: граница срока и пачки', async () => {
+  await resetAndMigrate(pool);
+  await insertBookingScene();
+  const exactId = await insertBooking({ updatedAt: monthsAgo(12) });
+  const olderId = await insertBooking({
+    updatedAt: new Date(monthsAgo(12).getTime() - 1000),
+  });
+  for (let index = 0; index < 3; index += 1) {
+    await insertBooking();
+  }
+
+  const summary = await runRetention(pool, {
+    now: NOW,
+    dryRun: false,
+    batchSize: 2,
+    types: ['bookings'],
+  });
+  const report = typeReport(summary, 'bookings');
+  assert.equal(report.affected, 4);
+  assert.equal(report.batches, 2);
+
+  const exact = await pool.query('SELECT address FROM bookings WHERE id = $1', [exactId]);
+  assert.ok(exact.rows[0].address, 'ровно 12 месяцев не трогаем');
+  const older = await pool.query('SELECT address FROM bookings WHERE id = $1', [olderId]);
+  assert.equal(older.rows[0].address, null, 'на секунду старше — обезличиваем');
 });
 
 test('аудит: старые события удаляются пачками, append-only не обходится', async () => {

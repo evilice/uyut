@@ -122,7 +122,7 @@ test('appendAudit требует actor для несистемных источ�
 test('appendAudit отклоняет неизвестный entityType', async () => {
   const { client } = auditClient();
   await assert.rejects(
-    () => appendAudit(client, baseEvent({ entityType: 'booking' })),
+    () => appendAudit(client, baseEvent({ entityType: 'waitlist' })),
     /неизвестный entityType/,
   );
 });
@@ -182,6 +182,37 @@ test('whitelist принимает событие перехода статус�
 
   assert.deepEqual(event.before, { status: 'new', version: 1 });
   assert.deepEqual(event.after, { status: 'pending', version: 2 });
+});
+
+test('whitelist booking принимает id/status/version и отклоняет ПДн', async () => {
+  const { client } = auditClient();
+  const event = await appendAudit(
+    client,
+    baseEvent({
+      entityType: 'booking',
+      action: 'booking.anonymize',
+      before: { id: 'dddddddd-dddd-dddd-dddd-dddddddddddd' },
+      after: { id: 'dddddddd-dddd-dddd-dddd-dddddddddddd', status: 'completed', version: 2 },
+    }),
+  );
+  assert.deepEqual(event.after, {
+    id: 'dddddddd-dddd-dddd-dddd-dddddddddddd',
+    status: 'completed',
+    version: 2,
+  });
+
+  const { client: badClient, calls } = auditClient();
+  for (const value of [{ address: 'Маяковского 47а' }, { clientName: 'Анна' }, { unknown: 1 }]) {
+    await assert.rejects(
+      () =>
+        appendAudit(
+          badClient,
+          baseEvent({ entityType: 'booking', action: 'booking.anonymize', after: value }),
+        ),
+      /не разрешено для сущности booking/,
+    );
+  }
+  assert.equal(calls.length, 0, 'невалидное событие booking не доходит до INSERT');
 });
 
 test('маскирование телефона и e-mail выполняется до записи', async () => {

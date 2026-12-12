@@ -61,13 +61,6 @@ export async function loadRetentionCutoff(executor, dataType, now) {
   return rows[0]?.cutoff ?? null;
 }
 
-export async function tableExists(executor, name) {
-  const { rows } = await run(executor, 'SELECT to_regclass($1) IS NOT NULL AS present', [
-    `public.${name}`,
-  ]);
-  return rows[0].present;
-}
-
 export async function countEligibleRequests(executor, cutoff) {
   const { rows } = await run(
     executor,
@@ -125,6 +118,69 @@ export async function anonymizeRequestBatch(
       WHERE id = ANY($1::uuid[])
       RETURNING id, number, status, version`,
     [ids, clientName, contactValue],
+  );
+  return rows;
+}
+
+const FINAL_BOOKING_STATUSES_SQL =
+  "('declined', 'cancelled', 'completed', 'no_show')";
+const ACTIVE_BOOKING_STATUSES_SQL = "('pending', 'confirmed')";
+
+// Единственные ПДн брони — адрес выезда; бронь без адреса обезличивать
+// нечего, и в отчёт она не попадает. Срок считается от конца мероприятия
+// и последнего изменения, как у заявок.
+export async function countEligibleBookings(executor, cutoff) {
+  const { rows } = await run(
+    executor,
+    `SELECT count(*)::int AS n
+       FROM bookings
+      WHERE status IN ${FINAL_BOOKING_STATUSES_SQL}
+        AND address IS NOT NULL
+        AND updated_at < $1::timestamptz
+        AND greatest(updated_at, ends_at) < $1::timestamptz`,
+    [cutoff],
+  );
+  return rows[0].n;
+}
+
+export async function countActiveBookings(executor, cutoff) {
+  const { rows } = await run(
+    executor,
+    `SELECT count(*)::int AS n
+       FROM bookings
+      WHERE status IN ${ACTIVE_BOOKING_STATUSES_SQL}
+        AND greatest(updated_at, ends_at) < $1::timestamptz`,
+    [cutoff],
+  );
+  return rows[0].n;
+}
+
+export async function selectEligibleBookingBatch(executor, { cutoff, limit }) {
+  const { rows } = await run(
+    executor,
+    `SELECT id, status, version, updated_at
+       FROM bookings
+      WHERE status IN ${FINAL_BOOKING_STATUSES_SQL}
+        AND address IS NOT NULL
+        AND updated_at < $1::timestamptz
+        AND greatest(updated_at, ends_at) < $1::timestamptz
+      ORDER BY updated_at, id
+      LIMIT $2
+      FOR UPDATE SKIP LOCKED`,
+    [cutoff, limit],
+  );
+  return rows;
+}
+
+export async function anonymizeBookingBatch(executor, { ids }) {
+  const { rows } = await run(
+    executor,
+    `UPDATE bookings
+        SET address = NULL,
+            version = version + 1
+      WHERE id = ANY($1::uuid[])
+      RETURNING id, status, version`,
+    [ids],
   );
   return rows;
 }

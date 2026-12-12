@@ -9,7 +9,7 @@ Runbook для US-24/T-02. Реализация — `packages/core/src/services/
 | Тип | Срок | Действие | Исполнитель |
 |---|---|---|---|
 | `requests` | 12 месяцев после мероприятия/последнего контакта | обезличивание | джоба |
-| `bookings` | 12 месяцев | обезличивание | джоба (после US-04; сейчас `table_absent`) |
+| `bookings` | 12 месяцев после мероприятия/последнего изменения | обезличивание | джоба |
 | `audit_events` | 12 месяцев | удаление старых строк | джоба, с cutoff |
 | `idempotency_keys` | до `expires_at` | удаление | джоба |
 | `logs` | 30 дней | удаление | `deploy/journald/uyut.conf`, `deploy/logrotate/uyut` |
@@ -19,6 +19,11 @@ Runbook для US-24/T-02. Реализация — `packages/core/src/services/
 Заявка не удаляется: остаются ID, номер, история статусов, аудит и
 `consent_version`. Обезличиваются имя, контакт, комментарий, адрес и `payload`.
 Активные заявки (`new`, `conflict`, `pending`, `confirmed`) не трогаются.
+
+Бронь не удаляется: обезличивается только адрес выезда (`address`) — единственные
+ПДн брони; имя и контакт клиента остаются в заявке. Статус, снимки правил и
+версия согласия не меняются, `version` брони растёт. Активные брони
+(`pending`, `confirmed`) не трогаются; бронь без адреса вне отчёта.
 
 ## 2. Ручной запуск
 
@@ -36,8 +41,8 @@ docker compose exec -T worker node apps/worker/cli.js retention --apply
 ```
 
 Параметры: `--batch-size N` (1–1000, по умолчанию 100), `--types a,b`.
-Повторный `--apply` безопасен: уже обезличенные заявки не подходят по
-`updated_at`.
+Повторный `--apply` безопасен: уже обезличенные заявки и брони не подходят
+по `updated_at` (триггер ставит `now()`), а брони — ещё и по `address IS NULL`.
 
 Отчёт — JSON в stdout: `status`, `dryRun`, `startedAt`, `finishedAt`,
 `types[]` (`dataType`, `action`, `retention`, `cutoff`, `matched`, `affected`,

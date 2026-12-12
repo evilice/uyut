@@ -11,9 +11,12 @@
 import { appendAudit } from '../db/audit.js';
 import { withTransaction } from '../db/pool.js';
 import {
+  anonymizeBookingBatch,
   anonymizeRequestBatch,
+  countActiveBookings,
   countActiveRequests,
   countAuditBefore,
+  countEligibleBookings,
   countEligibleRequests,
   countExpiredIdempotencyKeys,
   deleteAuditBatch,
@@ -22,9 +25,9 @@ import {
   loadRetentionCutoff,
   loadRetentionPolicy,
   recordRetentionState,
+  selectEligibleBookingBatch,
   selectEligibleRequestBatch,
   setAuditRetentionCutoff,
-  tableExists,
 } from '../db/retention.js';
 
 // Не пересекается с MIGRATION_LOCK_KEY (727001).
@@ -116,6 +119,62 @@ async function processRequests(pool, policy, { now, dryRun, batchSize }) {
           after: {
             id: row.id,
             number: row.number,
+            status: row.status,
+            version: row.version,
+          },
+        });
+      }
+      return { scanned: rows.length, anonymized: updated.length };
+    });
+
+    if (result.scanned === 0) break;
+    matched += result.scanned;
+    affected += result.anonymized;
+    batches += 1;
+    if (result.scanned < batchSize) break;
+  }
+
+  return { ...report, matched, affected, skippedActive, batches };
+}
+
+// Бронь обезличивается, а не удаляется: история и аудит остаются.
+// Единственные ПДн брони — адрес выезда; имя и контакт живут в заявке.
+async function processBookings(pool, policy, { now, dryRun, batchSize }) {
+  const cutoff = await loadRetentionCutoff(pool, 'bookings', now);
+  if (!cutoff) throw new Error('retention: для bookings не задан срок');
+  const report = baseReport(policy, cutoff);
+  const skippedActive = await countActiveBookings(pool, cutoff);
+
+  if (dryRun) {
+    return {
+      ...report,
+      matched: await countEligibleBookings(pool, cutoff),
+      affected: 0,
+      skippedActive,
+      batches: 0,
+    };
+  }
+
+  let matched = 0;
+  let affected = 0;
+  let batches = 0;
+  for (;;) {
+    const result = await withTransaction(pool, async (client) => {
+      const rows = await selectEligibleBookingBatch(client, { cutoff, limit: batchSize });
+      if (rows.length === 0) return { scanned: 0, anonymized: 0 };
+      const updated = await anonymizeBookingBatch(client, {
+        ids: rows.map((row) => row.id),
+      });
+      for (const row of updated) {
+        await appendAudit(client, {
+          source: 'system',
+          actor: 'system',
+          action: 'booking.anonymize',
+          entityType: 'booking',
+          entityId: row.id,
+          before: { id: row.id },
+          after: {
+            id: row.id,
             status: row.status,
             version: row.version,
           },
@@ -232,24 +291,15 @@ async function processPolicy(pool, policy, options) {
     );
   }
   if (policy.dataType === 'requests') return processRequests(pool, policy, options);
+  if (policy.dataType === 'bookings') return processBookings(pool, policy, options);
   if (policy.dataType === 'audit_events') return processAudit(pool, policy, options);
   if (policy.dataType === 'idempotency_keys') {
     return processIdempotencyKeys(pool, policy, options);
   }
 
-  // bookings: таблица появится в US-04. До этого честно пропускаем; после
-  // появления без реализованного обработчика джоба падает, а не молчит.
-  const present = await tableExists(pool, 'bookings');
-  if (!present) {
-    return {
-      ...baseReport(policy, null),
-      matched: 0,
-      affected: 0,
-      batches: 0,
-      skipped: 'table_absent',
-    };
-  }
-  throw new Error('retention: обработчик bookings появится вместе с US-04');
+  // SUPPORTED_ACTIONS выше уже отсекает неизвестные типы; явный отказ не даёт
+  // новому типу молча уйти в обработчик ключей идемпотентности.
+  throw new Error(`retention: нет обработчика для типа ${policy.dataType}`);
 }
 
 function summarize(types) {
