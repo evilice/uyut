@@ -82,6 +82,13 @@ User Stories и правила декомпозиции. Декомпозици�
   (`outside_hours`, `closed`, `past`, `overlap`, `buffer`, `capacity`,
   `resource_busy`, `service_unavailable`). Расчёт не читает БД и системные
   часы: правила, занятость и `now` передаются аргументами.
+- Сервис правил записи готов (US-01/T-05): `getBookingRules` отдаёт снимок
+  услуг, часов, блокировок и настроек для US-03; команды `updateService`,
+  `archiveService`, `setWorkingHours`, `addCalendarBlock`,
+  `removeCalendarBlock`, `updateSetting` проверяют роль `owner`, версию
+  (`409`), пишут аудит и не переписывают прошлые данные. Диагностика
+  «услуга без доступных стартов» читается поверх правил; HTTP-маршруты
+  появятся в US-10/US-13.
 - Платформа PostgreSQL готова: сервис `db`, пул, миграции, тестовая БД и
   integration-тесты (`npm run db:migrate`, `npm run test:db`). API и worker
   ходят ролью `uyut_app` без владения таблицами и DDL (TD-006 закрыт);

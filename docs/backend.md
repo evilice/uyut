@@ -40,7 +40,9 @@ CLI. HTTP-слой заявок в MAX не ходит.
 | `packages/core/src/db/app-url.js` | Проверка `APP_DATABASE_URL`: роль `uyut_app` и все `user`-параметры (TD-006) |
 | `packages/core/src/db/roles.js` | Роль приложения `uyut_app`: пароль, права, идемпотентный провижининг (TD-006) |
 | `packages/core/src/db/reset.js` | Пересоздание схемы `public` для dev/test |
-| `packages/core/src/db/seed.js` | SQL сида каталога услуг, настройка `seed.version` |
+| `packages/core/src/db/seed.js` | SQL сида каталога услуг |
+| `packages/core/src/db/rules.js` | SQL правил: услуги, часы, блокировки, настройки (`seed.version`), advisory lock ключа |
+| `packages/core/src/services/rules.js` | Снимок правил, команды владельца, версия и аудит |
 | `packages/core/src/db/cli.js` | `npm run db:migrate`, `db:reset`, `db:seed`, `db:whoami` |
 | `packages/core/migrations/` | Нумерованные SQL-миграции, только вперёд |
 | `packages/core/test/` | Integration-тесты и helper тестовой БД |
@@ -349,6 +351,46 @@ const { request, created } = await createRequest(value, {
 неактивная услуга) → `422` + `field`; при конфликте того же ключа с другими
 данными — `409`.
 
+### Правила записи (US-01/T-05)
+
+`packages/core/src/services/rules.js` — единственный сервисный слой услуг,
+рабочих часов, блокировок и настроек. HTTP-маршруты появятся в US-10/US-13;
+до этого сервис используется тестами и будущими адаптерами.
+
+- `getBookingRules(resourceId, date, { pool })` — снимок для US-03 в
+  транзакции `REPEATABLE READ`: ресурс, услуги с `resourceIds`, недельные
+  часы (`HH:MM`), блокировки выбранного дня без свободной заметки и автора,
+  настройки. Занятость (`bookings`) сюда не входит.
+- `updateService(id, patch, { pool, actor, role, expectedVersion })` — только
+  `owner`; `FOR UPDATE` + `expectedVersion`, `409` при устаревшей версии.
+  Меняются длительность, буферы, вместимость, цена, название, вид, адрес и
+  `resourceIds`; услуга без ресурса невозможна. Повтор без реальных изменений
+  не поднимает версию и не пишет аудит.
+- `archiveService(id, { ..., expectedVersion, confirm })` — мягкое отключение:
+  новые расчёты услугу не видят, будущие заявки/брони остаются. Без
+  `confirm: true` — `422`; количество будущих `pending`/`confirmed` заявок
+  возвращается в `futureCommitments`. Удаление услуги с историей не вводится.
+- `setWorkingHours(resourceId, windows, ...)` — полная замена расписания.
+  Окна одного дня не пересекаются, примыкание `18:00` допустимо, пустой
+  список закрывает ресурс. Неизменённые окна сохраняют id.
+- `addCalendarBlock`/`removeCalendarBlock` — виды `day_off`, `vacation`,
+  `repair`, `sanitary`, `personal`, конец позже начала. Заметка хранится, но
+  не пишется в аудит и не отдаётся в снимке доступности.
+- `updateSetting(key, value, { expectedVersion })` — создание без версии,
+  изменение только с ожидаемой версией; триггер хранит историю. Повтор того
+  же значения — no-op, создание сериализуется advisory lock по ключу. В аудит
+  идёт `valueHash`, а не сырой JSON.
+- Аудит: `service.update`/`service.archive`, `working_hours.add/remove`,
+  `calendar_block.add/remove`, `setting.create/update`; `source`/`channel` —
+  `admin_ui`, actor — id владельца. `before`/`after` проходят whitelist.
+- `getServiceStartDiagnostics(resourceId, date, { pool, now })` — диагностика
+  «услуга без доступных стартов» поверх правил, без занятости; причины —
+  машинные коды domain (`closed`, `outside_hours`, `service_unavailable`, …).
+- Границы: длительность `1…1440` минут, буферы `0…1440`, вместимость
+  `1…1000`; невалидные значения — `422`. Идентификатор не-UUID —
+  `422 invalid_id`, отсутствующая сущность — `404`, версия — `409`, не
+  `owner` — `403`.
+
 ### Согласия и версии (US-24/T-01)
 
 Реестр — `consent_versions` (`packages/core/migrations/0009_consent_versions.sql`).
@@ -458,9 +500,11 @@ transaction-маркер и снимает его до возврата клие
 
 - `before`/`after` проходят whitelist по `entity_type` (`request`, `service`,
   `resource`, `working_hours`, `calendar_block`, `setting`, `outbox_event`);
-  неизвестное поле — ошибка вызывающего кода. Имя клиента, контакт, комментарий, адрес и
-  свободный текст в whitelist не входят. Новая сущность или поле добавляются
-  в `AUDIT_ENTITY_FIELDS` в задаче, которая вводит аудит этой сущности.
+  неизвестное поле — ошибка вызывающего кода. У услуги разрешены `resourceIds`,
+  у настройки — только `valueHash`, а не сырое `value`. Имя клиента, контакт,
+  комментарий, адрес и свободный текст в whitelist не входят. Новая сущность
+  или поле добавляются в `AUDIT_ENTITY_FIELDS` в задаче, которая вводит аудит
+  этой сущности.
 - Телефоны и e-mail маскируются до вставки: `+7 *** ** 88`,
   `a***@example.ru`. Маска применяется и к разрешённым текстовым полям
   (например, названию услуги); UUID и hex-идентификаторы не считаются

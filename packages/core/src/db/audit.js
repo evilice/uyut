@@ -69,6 +69,9 @@ const SERVICE_FIELDS = new Set([
   'active',
   'archivedAt',
   'version',
+  // Связь с ресурсами меняется сервисом правил (US-01/T-05): в аудите
+  // остаются ID, а не только факт изменения.
+  'resourceIds',
 ]);
 
 const RESOURCE_FIELDS = new Set(['id', 'name', 'active']);
@@ -91,7 +94,9 @@ const CALENDAR_BLOCK_FIELDS = new Set([
 ]);
 
 // note календарной блокировки — свободный текст, поэтому в аудит не пишется.
-const SETTING_FIELDS = new Set(['key', 'value', 'version']);
+// Сырое value настройки — произвольный JSON/свободный текст; в append-only
+// аудит идёт только хеш, чтобы ПДн нельзя было записать навсегда.
+const SETTING_FIELDS = new Set(['key', 'valueHash', 'version']);
 
 // Dead-letter: только метаданные очереди. payload после успешной отправки
 // очищен, а до неё может содержать IDs и технические коды, но не ПДн.

@@ -11,11 +11,6 @@ async function run(executor, text, params = []) {
   }
 }
 
-export async function loadResource(executor, id) {
-  const { rows } = await run(executor, 'SELECT * FROM resources WHERE id = $1', [id]);
-  return rows[0] ?? null;
-}
-
 export async function insertResource(executor, { id, name }) {
   const { rows } = await run(
     executor,
@@ -68,15 +63,6 @@ export async function linkServiceToResource(executor, serviceId, resourceId) {
   );
 }
 
-export async function loadWorkingHours(executor, resourceId) {
-  const { rows } = await run(
-    executor,
-    'SELECT * FROM working_hours WHERE resource_id = $1 ORDER BY day_of_week',
-    [resourceId],
-  );
-  return rows;
-}
-
 export async function insertWorkingHours(executor, resourceId, days, opensAt, closesAt) {
   const { rowCount } = await run(
     executor,
@@ -86,34 +72,4 @@ export async function insertWorkingHours(executor, resourceId, days, opensAt, cl
     [resourceId, opensAt, closesAt, days],
   );
   return rowCount;
-}
-
-export async function loadSetting(executor, key) {
-  const { rows } = await run(executor, 'SELECT * FROM settings WHERE key = $1', [key]);
-  return rows[0] ?? null;
-}
-
-export async function insertSetting(executor, { key, value, updatedBy }) {
-  const { rows } = await run(
-    executor,
-    `INSERT INTO settings (key, value, updated_by)
-     VALUES ($1, $2, $3)
-     RETURNING *`,
-    [key, value, updatedBy],
-  );
-  return rows[0];
-}
-
-// Версия настройки растёт только через условие в SQL: триггер
-// archive_setting_version сохраняет предыдущее значение в историю.
-export async function updateSettingValue(executor, { key, value, updatedBy }) {
-  const { rows } = await run(
-    executor,
-    `UPDATE settings
-        SET value = $2, version = version + 1, updated_by = $3
-      WHERE key = $1
-      RETURNING *`,
-    [key, value, updatedBy],
-  );
-  return rows[0];
 }

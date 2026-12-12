@@ -6,16 +6,18 @@
 // услуги из JSON не удаляет её из БД.
 import { buildCatalogServices } from '../domain/workshop-catalog.js';
 import {
-  insertResource,
-  insertService,
   insertSetting,
-  insertWorkingHours,
-  linkServiceToResource,
   loadResource,
-  loadServicesBySlugs,
   loadSetting,
   loadWorkingHours,
-  updateSettingValue,
+  updateSettingVersioned,
+} from '../db/rules.js';
+import {
+  insertResource,
+  insertService,
+  insertWorkingHours,
+  linkServiceToResource,
+  loadServicesBySlugs,
 } from '../db/seed.js';
 import { withTransaction } from '../db/pool.js';
 import { mapService } from '../db/mappers.js';
@@ -161,11 +163,15 @@ export async function seedWorkshops(
         updated: false,
       };
     } else {
-      const row = await updateSettingValue(client, {
+      const row = await updateSettingVersioned(client, {
         key: SEED_SETTING_KEY,
         value,
         updatedBy: 'seed',
+        expectedVersion: existingSetting.version,
       });
+      if (!row) {
+        throw new Error('seedWorkshops: версия seed.version изменилась во время сида.');
+      }
       seedVersion = { key: SEED_SETTING_KEY, version: row.version, created: false, updated: true };
     }
 
