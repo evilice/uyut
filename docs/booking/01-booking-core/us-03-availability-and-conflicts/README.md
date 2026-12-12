@@ -114,7 +114,7 @@ T-01 — `done`, T-02…T-05 — `ready`. Общие решения, форма�
 | ID | Задача | Зависит от |
 |---|---|---|
 | T-01 | [Чистый расчёт доступных стартов](tasks/01-domain-calculator.md) | US-01/T-03 |
-| T-02 | [SQL-выборка занятости и блокировок](tasks/02-occupancy-query.md) | US-01/T-02, T-01 |
+| T-02 | [SQL-выборка занятости и блокировок](tasks/02-occupancy-query.md) | US-01/T-02, T-01, US-04/T-01 |
 | T-03 | [Сервис доступности и публичный/админский DTO](tasks/03-availability-service-dto.md) | T-01, T-02 |
 | T-04 | [Альтернативы без конфликтов](tasks/04-alternatives.md) | T-03 |
 | T-05 | [Тесты доступности, конфликтов и часовых поясов](tasks/05-tests-availability.md) | T-01…T-04 |
