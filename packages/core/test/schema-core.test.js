@@ -185,6 +185,32 @@ test('check-ограничения услуг не пропускают отри
   }
 });
 
+test('граничные значения услуг и примыкающие рабочие окна допустимы', async () => {
+  await resetAndMigrate(pool);
+
+  await withRollback(pool, async (client) => {
+    await insertResource(client);
+    await insertService(client, {
+      duration: 1,
+      capacityMin: 1,
+      capacityMax: 1,
+      bufferBefore: 0,
+      bufferAfter: 0,
+      price: '0.00',
+    });
+    await linkService(client);
+    await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+
+    const { rowCount } = await client.query(
+      `INSERT INTO working_hours (resource_id, day_of_week, opens_at, closes_at)
+       SELECT $1, 1, w.opens_at::time, w.closes_at::time
+         FROM (VALUES ('11:00', '18:00'), ('18:00', '19:00')) AS w(opens_at, closes_at)`,
+      [RESOURCE_ID],
+    );
+    assert.equal(rowCount, 2, 'БД принимает граничные значения и примыкающие окна');
+  });
+});
+
 test('остальные check- и unique-ограничения правил срабатывают', async () => {
   await resetAndMigrate(pool);
 

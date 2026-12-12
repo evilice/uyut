@@ -126,6 +126,93 @@ test('первый seed создаёт ресурс, каталог, часы и
   assert.equal(updated.rows[0].value.source, 'other/workshops.json');
 });
 
+// Независимая от buildCatalogServices таблица: сверяем БД с сырым JSON, чтобы
+// ошибка разбора каталога не повторилась одинаково в сиде и в ожиданиях.
+const DURATION_MINUTES = {
+  '1 час': 60,
+  '1,5 часа': 90,
+  '2 часа': 120,
+  '2,5 часа': 150,
+  '1–1,5 часа': 90,
+  '1,5–2 часа': 120,
+  '2–2,5 часа': 150,
+};
+
+const RESERVED_SERVICES = {
+  event: {
+    title: 'Мероприятие',
+    kind: 'event',
+    durationMin: 120,
+    capacityMin: 1,
+    capacityMax: 25,
+    bufferBeforeMin: 0,
+    bufferAfterMin: 0,
+    price: 0,
+    requiresAddress: false,
+  },
+  offsite: {
+    title: 'Выездной мастер-класс',
+    kind: 'offsite',
+    durationMin: 120,
+    capacityMin: 1,
+    capacityMax: 25,
+    bufferBeforeMin: 60,
+    bufferAfterMin: 60,
+    price: 0,
+    requiresAddress: true,
+  },
+};
+
+test('seed на чистой БД: каждая услуга каталога совпадает с сырым JSON', async () => {
+  await resetAndMigrate(pool);
+  await seedWorkshops(pool, { catalog, checksum: 'catalog-1', now: NOW });
+
+  const expected = new Map();
+  for (const workshop of catalog.workshops) {
+    const durationMin = DURATION_MINUTES[workshop.duration];
+    assert.ok(durationMin, `нет эталона длительности для «${workshop.duration}»`);
+    expected.set(workshop.slug, {
+      title: workshop.title,
+      kind: 'workshop',
+      durationMin,
+      capacityMin: 1,
+      capacityMax: 25,
+      bufferBeforeMin: 30,
+      bufferAfterMin: 30,
+      price: workshop.price_max ?? workshop.price,
+      requiresAddress: false,
+    });
+  }
+  for (const [slug, service] of Object.entries(RESERVED_SERVICES)) {
+    expected.set(slug, service);
+  }
+
+  const { rows } = await pool.query('SELECT * FROM services ORDER BY slug');
+  assert.equal(rows.length, catalog.workshops.length + 2);
+  assert.equal(rows.length, expected.size);
+
+  for (const row of rows) {
+    const service = expected.get(row.slug);
+    assert.ok(service, `лишняя услуга ${row.slug}`);
+    assert.deepEqual(
+      {
+        title: row.title,
+        kind: row.kind,
+        durationMin: row.duration_min,
+        capacityMin: row.capacity_min,
+        capacityMax: row.capacity_max,
+        bufferBeforeMin: row.buffer_before_min,
+        bufferAfterMin: row.buffer_after_min,
+        price: Number(row.price),
+        requiresAddress: row.requires_address,
+        active: row.active,
+      },
+      { ...service, active: true },
+      row.slug,
+    );
+  }
+});
+
 test('повторный seed не перезаписывает правки владельца и сообщает расхождения', async () => {
   await resetAndMigrate(pool);
   await seedWorkshops(pool, { catalog, checksum: 'catalog-1', now: NOW });

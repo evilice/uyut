@@ -302,6 +302,78 @@ test('updateService: конкурентные изменения с одной �
   }
 });
 
+test('updateService: верхние границы лимитов принимаются, выше — 422', async () => {
+  await prepare();
+  const service = await serviceBySlug();
+
+  const atLimit = await updateService(
+    service.id,
+    {
+      durationMin: 1440,
+      bufferBeforeMin: 1440,
+      bufferAfterMin: 1440,
+      capacityMin: 1,
+      capacityMax: 1000,
+    },
+    { pool, ...OWNER, expectedVersion: service.version },
+  );
+  assert.equal(atLimit.changed, true);
+  assert.deepEqual(
+    [
+      atLimit.service.durationMin,
+      atLimit.service.bufferBeforeMin,
+      atLimit.service.bufferAfterMin,
+      atLimit.service.capacityMin,
+      atLimit.service.capacityMax,
+    ],
+    [1440, 1440, 1440, 1, 1000],
+  );
+
+  for (const [patch, code] of [
+    [{ durationMin: 1441 }, RULES_ERROR.SERVICE_DURATION_INVALID],
+    [{ bufferBeforeMin: 1441 }, RULES_ERROR.SERVICE_BUFFERS_INVALID],
+    [{ bufferAfterMin: 1441 }, RULES_ERROR.SERVICE_BUFFERS_INVALID],
+    [{ capacityMin: 1001 }, RULES_ERROR.SERVICE_CAPACITY_INVALID],
+    [{ capacityMax: 1001 }, RULES_ERROR.SERVICE_CAPACITY_INVALID],
+  ]) {
+    await assert.rejects(
+      updateService(service.id, patch, {
+        pool,
+        ...OWNER,
+        expectedVersion: atLimit.service.version,
+      }),
+      (error) => error.status === 422 && error.code === code,
+      JSON.stringify(patch),
+    );
+  }
+
+  const current = await serviceBySlug();
+  assert.equal(current.version, atLimit.service.version, 'отказы не поднимают версию');
+  assert.equal((await auditEvents(service.id)).length, 1);
+});
+
+test('изменение правил не меняет подтверждённую заявку', async () => {
+  await prepare();
+  const service = await serviceBySlug();
+  const before = await insertConfirmedRequest(service.id, '2026-12-20T10:00:00Z');
+
+  await updateService(
+    service.id,
+    { durationMin: 30, bufferBeforeMin: 0, bufferAfterMin: 0, capacityMax: 3 },
+    { pool, ...OWNER, expectedVersion: service.version },
+  );
+
+  const { rows } = await pool.query('SELECT * FROM requests WHERE id = $1', [before.id]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].status, 'confirmed');
+  assert.equal(rows[0].people, before.people);
+  assert.equal(
+    rows[0].desired_start_at.toISOString(),
+    before.desired_start_at.toISOString(),
+    'время подтверждённой заявки не меняется вместе с правилами услуги',
+  );
+});
+
 test('archiveService: confirm, будущие ангажементы и запрет для admin', async () => {
   await prepare();
   const service = await serviceBySlug();
@@ -434,6 +506,31 @@ test('setWorkingHours: замена окон, no-op, пересечение и �
   assert.equal(cleared.changed, true);
   assert.equal(cleared.windows.length, 0);
   assert.equal(cleared.removed, 1);
+});
+
+test('setWorkingHours: примыкающие окна одного дня допустимы', async () => {
+  await prepare();
+
+  const result = await setWorkingHours(
+    WORKSHOP_RESOURCE_ID,
+    [
+      { dayOfWeek: 1, opensAt: '11:00', closesAt: '18:00' },
+      { dayOfWeek: 1, opensAt: '18:00', closesAt: '19:00' },
+    ],
+    { pool, ...OWNER },
+  );
+
+  assert.equal(result.changed, true);
+  assert.deepEqual(
+    result.windows.map((window) => [window.opensAt, window.closesAt]),
+    [['11:00', '18:00'], ['18:00', '19:00']],
+  );
+
+  const rules = await getBookingRules(WORKSHOP_RESOURCE_ID, '2026-12-14', { pool });
+  assert.deepEqual(
+    rules.workingHours.map((window) => [window.opensAt, window.closesAt]),
+    [['11:00', '18:00'], ['18:00', '19:00']],
+  );
 });
 
 test('календарная блокировка: добавление, снимок, удаление и аудит без note', async () => {
