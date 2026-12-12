@@ -31,6 +31,7 @@ import {
   resolveResourceReference,
   resolveServiceReference,
 } from '../domain/request-contract.js';
+import { DEDUPE_HINT_POSSIBLE } from '../domain/request-search.js';
 import { OUTBOX_EVENT_TYPES } from '../domain/outbox-events.js';
 import {
   STATUS_HISTORY_SOURCES,
@@ -39,9 +40,9 @@ import {
   sanitizeHistoryReason,
 } from '../domain/request-status.js';
 
-// Пометка в requests.dedupe_hint. Текст для админки выбирается на её слое,
-// чтобы не хранить в БД пользовательские ПДн и не фиксировать формулировку.
-export const DEDUPE_HINT_POSSIBLE = 'possible_duplicate';
+// Пометка дубля переехала в домен (US-02/T-06): её используют и создание
+// заявки, и признаки списка. Ре-экспорт сохраняет прежний путь импорта.
+export { DEDUPE_HINT_POSSIBLE } from '../domain/request-search.js';
 
 export const DEFAULT_IDEMPOTENCY_SCOPE = 'requests.create';
 // Повтор формы/retry должен переживать короткий сетевой сбой. Очистку

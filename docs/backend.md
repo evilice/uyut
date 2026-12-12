@@ -43,6 +43,7 @@ CLI. HTTP-слой заявок в MAX не ходит.
 | `packages/core/src/db/seed.js` | SQL сида каталога услуг |
 | `packages/core/src/db/rules.js` | SQL правил: услуги, часы, блокировки, настройки (`seed.version`), advisory lock ключа |
 | `packages/core/src/services/rules.js` | Снимок правил, команды владельца, версия и аудит |
+| `packages/core/src/services/request-search.js` | Поиск заявок и метрики очереди (US-02/T-06); HTTP-маршруты — US-11/US-13 |
 | `packages/core/src/db/cli.js` | `npm run db:migrate`, `db:reset`, `db:seed`, `db:whoami` |
 | `packages/core/migrations/` | Нумерованные SQL-миграции, только вперёд |
 | `packages/core/test/` | Integration-тесты и helper тестовой БД |
@@ -730,6 +731,44 @@ const { request, changed, event } = await transitionRequest(id, to, {
   доменный факт `{ requestId, from, to, actorId, source, reason }` и пишет
   `request.status_changed` в outbox в той же транзакции.
 
+### Поиск заявок и метрики очереди
+
+Сервисный уровень (US-02/T-06), HTTP-маршруты появятся в US-11/US-13:
+
+```js
+const { items, total, limit, offset } = await searchRequests(
+  { number, name, contact, statuses, formType, source,
+    createdFrom, createdTo, desiredFrom, desiredTo, limit, offset },
+  { pool },
+);
+const stats = await getRequestQueueStats(pool, { now });
+```
+
+(`packages/core/src/services/request-search.js`.)
+
+- Контракт и нормализация — `domain/request-search.js`: неизвестные фильтры
+  отклоняются; полный телефон/e-mail нормализуется как при сохранении и
+  ищется точно, часть номера/адреса и имя — подстрочно (ILIKE, триграммы
+  `pg_trgm`, миграция `0013`). Диапазоны дат полуоткрытые `[from, to)`.
+- Пагинация offset/limit: дефолт 20, максимум 100, глубина `offset + limit`
+  не глубже 10 000. Сортировка стабильная: `created_at DESC, id DESC`.
+  Страница и `total` — два индексных запроса (`buildSearchQuery`,
+  `buildSearchCountQuery`), не N+1.
+- `RequestListItem` (`mapRequestListItem`) без `contact_value`, `comment`,
+  `payload`, `address`; признаки `noResponse` (`first_response_at` пуст и
+  статус `new`) и `possibleDuplicate` (`dedupe_hint`) вычисляются.
+- Метрики очереди: `statusCounts`, `total`, `duplicates`, `untriaged`
+  (`new/conflict/pending`), `oldestUntriagedAgeSec`. Подключены к
+  `collectMetrics` (секция `requests`) и Prometheus-рендеру. Ошибки записи
+  заявок — кумулятивный счётчик процесса `getRequestWriteErrors` по
+  техническому коду, как у outbox/аудита.
+- Проверки: `packages/core/test/unit/request-search.test.js` (контракт,
+  DTO), `packages/core/test/requests-search.test.js` (фильтры, пагинация,
+  признаки, метрики, ПДн, ошибки записи),
+  `packages/core/test/requests-search-performance.test.js` (100k заявок,
+  EXPLAIN без Seq Scan, бюджет времени). Агрегат метрик сканирует таблицу
+  целиком — TD-051.
+
 ## Ответы API
 
 Успех:
@@ -1020,9 +1059,10 @@ healthcheck): проверяет **только БД и свежесть heartbe
 | `uyut_metrics_db_ok` | `SELECT 1` | — |
 | `uyut_outbox_pending/failed/sent/dead/due/exhausted/total`, `uyut_outbox_oldest_pending_age_seconds`, `uyut_outbox_max_attempts` | `getOutboxQueueStats` (БД) | да |
 | `uyut_outbox_error_events{code}` | `last_error` событий `failed/dead` (БД); код вне allowlist → `unknown` | да |
-| `uyut_outbox_write_errors_total{code}`, `uyut_audit_write_errors_total{code}` | кумулятивные счётчики процесса (`getOutboxWriteErrors`, `getAuditWriteErrors`) | нет |
+| `uyut_outbox_write_errors_total{code}`, `uyut_audit_write_errors_total{code}`, `uyut_request_write_errors_total{code}` | кумулятивные счётчики процесса (`getOutboxWriteErrors`, `getAuditWriteErrors`, `getRequestWriteErrors`) | нет |
 | `uyut_outbox_worker_errors_total{code}` | `getOutboxWorkerErrors` процесса API; ошибки worker'а видны в `uyut_outbox_error_events` и `worker:stats` | нет |
 | `uyut_audit_events` | `getAuditStats` (БД, TD-015) | да |
+| `uyut_requests_by_status{status}`, `uyut_requests_total`, `uyut_requests_duplicates`, `uyut_requests_untriaged`, `uyut_requests_oldest_untriaged_age_seconds` | `getRequestQueueStats` (БД, US-02/T-06) | да |
 | `uyut_worker_heartbeat_age_seconds` | `worker_heartbeats` (БД); нет метрики — heartbeat не писали | да |
 | `uyut_process_uptime_seconds`, `uyut_process_resident_memory_bytes`, `uyut_process_heap_used_bytes` | процесс API | нет |
 | `uyut_disk_total_bytes/free_bytes/available_bytes` | `fs.statfs` по `METRICS_DISK_PATH` (в контейнере overlay отражает диск хоста) | — |

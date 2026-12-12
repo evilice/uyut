@@ -1,6 +1,6 @@
 // Метрики R1 (US-23/T-04): числа для алертов T-05 и разбора инцидентов.
 //
-// Источники: очередь outbox и heartbeat в БД (переживают рестарт процесса),
+// Источники: очереди outbox и заявок, heartbeat в БД (переживают рестарт),
 // last_error событий failed/dead (ошибки доставки по кодам), кумулятивные
 // счётчики ошибок записи/worker'а в памяти процесса, память/uptime самого
 // процесса, диск (fs.statfs) и статус бэкапа из файлов backup.sh.
@@ -12,6 +12,8 @@ import { join } from 'node:path';
 import { query } from '../db/pool.js';
 import { getAuditWriteErrors } from '../db/audit.js';
 import { getOutboxWriteErrors } from '../db/outbox.js';
+import { getRequestWriteErrors } from '../db/requests.js';
+import { getRequestQueueStats } from './request-search.js';
 import { getRetentionState } from '../db/retention.js';
 import { isKnownOutboxErrorCode } from '../domain/outbox-errors.js';
 import { getAuditStats } from './audit.js';
@@ -212,6 +214,8 @@ export async function collectMetrics(
     auditEventsTotal: null,
     writeErrors: normalizeProcessErrors(getOutboxWriteErrors()),
     auditWriteErrors: normalizeProcessErrors(getAuditWriteErrors()),
+    requests: null,
+    requestWriteErrors: normalizeProcessErrors(getRequestWriteErrors()),
     workerErrors: normalizeProcessErrors(getOutboxWorkerErrors()),
     process: {
       uptimeSec: Math.floor(process.uptime()),
@@ -260,6 +264,12 @@ export async function collectMetrics(
     snapshot.auditEventsTotal = (await getAuditStats(pool)).total;
   } catch {
     snapshot.auditEventsTotal = null;
+  }
+  try {
+    // Очередь заявок (US-02/T-06): статусы, дубли, возраст неразобранного.
+    snapshot.requests = await getRequestQueueStats(pool, { now });
+  } catch {
+    snapshot.requests = null;
   }
   return snapshot;
 }
@@ -331,6 +341,34 @@ export function renderPrometheus(snapshot) {
     );
   }
   gauge('uyut_audit_events', 'Всего событий аудита в БД (переживает рестарт).', snapshot.auditEventsTotal);
+
+  const requests = snapshot.requests;
+  if (requests) {
+    for (const { status, count } of requests.statusCounts) {
+      gauge(
+        'uyut_requests_by_status',
+        'Заявки по статусу (из БД, переживает рестарт).',
+        count,
+        `{status="${escapeLabel(status)}"}`,
+      );
+    }
+    gauge('uyut_requests_total', 'Всего заявок.', requests.total);
+    gauge('uyut_requests_duplicates', 'Заявки с пометкой «возможный дубль».', requests.duplicates);
+    gauge('uyut_requests_untriaged', 'Неразобранные заявки: new/conflict/pending.', requests.untriaged);
+    gauge(
+      'uyut_requests_oldest_untriaged_age_seconds',
+      'Возраст старейшей неразобранной заявки, секунды.',
+      requests.oldestUntriagedAgeSec,
+    );
+  }
+  for (const { code, errors } of snapshot.requestWriteErrors ?? []) {
+    counter(
+      'uyut_request_write_errors_total',
+      'Ошибки записи заявок в этом процессе по техническому коду.',
+      errors,
+      processCodeLabel(code),
+    );
+  }
 
   const retention = snapshot.retention;
   if (retention) {

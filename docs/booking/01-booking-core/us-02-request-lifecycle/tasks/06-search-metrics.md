@@ -1,6 +1,6 @@
 # US-02 / T-06. Поиск заявок и метрики
 
-Статус: `ready`  
+Статус: `done`  
 Зависит от: T-05  
 Блокирует: US-09/T-03, US-11/T-01, US-13/T-01.
 
@@ -35,3 +35,30 @@
 ## Контракты
 
 - `RequestSearchQuery`, `RequestListItem` используются US-11/T-01.
+
+## Заметки
+
+- Контракт и нормализация — `domain/request-search.js`, сервис —
+  `services/request-search.js`, SQL — `db/requests.js` (`buildSearchQuery`,
+  `buildSearchCountQuery`, `loadRequestQueueStats`). HTTP-маршрутов нет.
+- Поиск по контакту: полный телефон/e-mail нормализуется как при сохранении
+  и ищется точно; часть номера/адреса — подстрочно (ILIKE). Имя — подстрока
+  без учёта регистра. Для подстрочного поиска миграция `0013` добавляет
+  `pg_trgm` и GIN-индексы по `client_name`/`contact_value`, а также
+  `(created_at DESC, id DESC)` для стабильной сортировки ленты.
+- Пагинация offset/limit (лимит 20/100, глубина 10 000): страница и total —
+  два индексных запроса, не `count(*) OVER()` (он читал бы все совпавшие
+  строки). Курсорную пагинацию вводит US-11/T-01.
+- «Без ответа» = `first_response_at IS NULL` и статус `new` (нет смены
+  статуса с создания). US-11 уточнит признак заметкой `contacted` и окном
+  24 часа. «Возможный дубль» = `dedupe_hint = 'possible_duplicate'`.
+- DTO списка (`mapRequestListItem`) без `contact_value`, `comment`,
+  `payload`, `address`: полные контакты — только в карточке.
+- Метрики очереди подключены к `collectMetrics` (секция `requests`) и
+  Prometheus: `uyut_requests_by_status`, `uyut_requests_total`,
+  `uyut_requests_duplicates`, `uyut_requests_untriaged`,
+  `uyut_requests_oldest_untriaged_age_seconds`,
+  `uyut_request_write_errors_total`. Ошибки записи заявок считаются в
+  процессе по техническому коду (паттерн outbox/аудита).
+- Агрегат метрик сканирует `requests` целиком — осознанный компромисс для
+  объёмов R1, TD-051.

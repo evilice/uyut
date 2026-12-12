@@ -22,6 +22,13 @@ const QUEUE_ROW = {
   max_attempts: 4,
 };
 
+const REQUESTS_QUEUE_ROW = {
+  total: 6,
+  duplicates: 1,
+  untriaged: 4,
+  oldest_untriaged_at: new Date('2026-12-05T11:00:00Z'),
+};
+
 // Заглушка пула: отвечает по узнаваемым фрагментам SQL, как живой pg.
 function stubPool({ down = false, errorRows = [], heartbeat = null } = {}) {
   return {
@@ -31,6 +38,10 @@ function stubPool({ down = false, errorRows = [], heartbeat = null } = {}) {
       if (sql.includes('oldest_pending_at')) return { rows: [QUEUE_ROW] };
       if (sql.includes('last_error AS code')) return { rows: errorRows };
       if (sql.includes('FROM audit_events')) return { rows: [{ source: 'site', events: 7 }] };
+      if (sql.includes('GROUP BY status')) {
+        return { rows: [{ status: 'new', count: 4 }, { status: 'confirmed', count: 2 }] };
+      }
+      if (sql.includes('oldest_untriaged_at')) return { rows: [REQUESTS_QUEUE_ROW] };
       if (sql.includes('worker_heartbeats')) {
         return { rows: heartbeat ? [{ worker_id: 'outbox', last_seen_at: heartbeat }] : [] };
       }
@@ -62,9 +73,19 @@ test('сбор: очередь, ошибки по кодам и heartbeat из �
   ]);
   assert.equal(snapshot.workerHeartbeatAgeSec, 30);
   assert.equal(snapshot.auditEventsTotal, 7);
+  assert.deepEqual(snapshot.requests, {
+    statusCounts: [{ status: 'new', count: 4 }, { status: 'confirmed', count: 2 }],
+    total: 6,
+    duplicates: 1,
+    untriaged: 4,
+    oldestUntriagedAgeSec: 3600,
+  });
   assert.ok(snapshot.process.uptimeSec >= 0);
   assert.ok(snapshot.process.rssBytes > 0);
-  assert.match(renderPrometheus(snapshot), /uyut_audit_events 7/);
+  const rendered = renderPrometheus(snapshot);
+  assert.match(rendered, /uyut_audit_events 7/);
+  assert.match(rendered, /uyut_requests_by_status\{status="new"\} 4/);
+  assert.match(rendered, /uyut_requests_oldest_untriaged_age_seconds 3600/);
 });
 
 test('коды ошибок БД в процессных счётчиках сохраняются, свободный текст — unknown', () => {
@@ -119,6 +140,7 @@ test('БД недоступна: dbOk false, очередь null, процесс
   });
   assert.equal(snapshot.dbOk, false);
   assert.equal(snapshot.outbox, null);
+  assert.equal(snapshot.requests, null);
   assert.deepEqual(snapshot.outboxErrorEvents, []);
   assert.equal(snapshot.workerHeartbeatAgeSec, null);
   assert.ok(snapshot.process.rssBytes > 0);
@@ -126,12 +148,14 @@ test('БД недоступна: dbOk false, очередь null, процесс
   const text = renderPrometheus(snapshot);
   assert.match(text, /uyut_metrics_db_ok 0/);
   assert.equal(text.includes('uyut_outbox_pending'), false);
+  assert.equal(text.includes('uyut_requests_by_status'), false);
 });
 
 test('без пула сбор не падает: dbOk false', async () => {
   const snapshot = await collectMetrics(null, { now: NOW });
   assert.equal(snapshot.dbOk, false);
   assert.equal(snapshot.outbox, null);
+  assert.equal(snapshot.requests, null);
 });
 
 test('диск: ошибка statfs — секция null, сбор продолжается', async () => {

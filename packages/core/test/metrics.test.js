@@ -137,6 +137,7 @@ test('БД недоступна: dbOk false, метрики процесса ж�
     const snapshot = await collectMetrics(downPool, {});
     assert.equal(snapshot.dbOk, false);
     assert.equal(snapshot.outbox, null);
+    assert.equal(snapshot.requests, null);
     assert.ok(snapshot.process.rssBytes > 0);
     assert.match(renderPrometheus(snapshot), /uyut_metrics_db_ok 0/);
   } finally {
@@ -175,4 +176,9 @@ test('ПДн заявки не попадают в метрики и ренде�
   assert.equal(snapshot.outbox.pending, 1);
   // Аудит создания заявки виден счётчиком (TD-015), без текста клиента.
   assert.ok(snapshot.auditEventsTotal >= 1);
+  // Очередь заявок (US-02/T-06): только числа и статусы.
+  assert.ok(snapshot.requests.total >= 1);
+  assert.ok(snapshot.requests.untriaged >= 1);
+  assert.ok(snapshot.requests.oldestUntriagedAgeSec >= 0);
+  assert.deepEqual(snapshot.requests.statusCounts, [{ status: 'new', count: 1 }]);
 });

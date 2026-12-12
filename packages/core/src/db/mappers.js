@@ -1,6 +1,7 @@
 // Маппинг строк PostgreSQL в доменные объекты правил записи.
 // Один источник имён полей: SQL-схема snake_case → camelCase домена.
 // Функции чистые и не ходят в БД, поэтому проверяются unit-тестами.
+import { isNoResponse, isPossibleDuplicate } from '../domain/request-search.js';
 
 function timestamp(value) {
   if (value === null || value === undefined) return null;
@@ -116,6 +117,33 @@ export function mapRequest(row) {
     version: row.version,
     createdAt: timestamp(row.created_at),
     updatedAt: timestamp(row.updated_at),
+  };
+}
+
+// Элемент списка заявок (US-02/T-06). Сознательно без contact_value,
+// comment, payload и address: полные контакты и текст — только в карточке
+// (US-11/US-13). Признаки «без ответа» и «возможный дубль» вычисляются.
+export function mapRequestListItem(row) {
+  return {
+    id: row.id,
+    number: row.number,
+    source: row.source,
+    formType: row.form_type,
+    status: row.status,
+    clientName: row.client_name,
+    contactType: row.contact_type,
+    serviceId: row.service_id,
+    resourceId: row.resource_id,
+    desiredStartAt: timestamp(row.desired_start_at),
+    people: row.people,
+    firstResponseAt: timestamp(row.first_response_at),
+    dedupeHint: row.dedupe_hint,
+    assignedTo: row.assigned_to,
+    version: row.version,
+    createdAt: timestamp(row.created_at),
+    updatedAt: timestamp(row.updated_at),
+    noResponse: isNoResponse(row),
+    possibleDuplicate: isPossibleDuplicate(row),
   };
 }
 
