@@ -19,6 +19,7 @@ Node.js 22+ обслуживает статику и API в одном проц�
 | `packages/max/src/message.js` | Текст заявки, смены статуса и алерта для MAX |
 | `packages/max/src/delivery.js` | Outbox-событие → чтение заявки → MAX |
 | `packages/core/src/domain/time.js` | `Europe/Saratov`, `zonedDateTimeToUtc`, даты |
+| `packages/core/src/domain/availability.js` | `getStartCandidates`: сетка стартов и причины отказа (US-03/T-01) |
 | `apps/api/test/*.test.js` | `node:test`, без реального MAX и без `.env` |
 | `apps/api/test/integration/*.test.js` | HTTP → PostgreSQL → outbox, только `test:db` |
 

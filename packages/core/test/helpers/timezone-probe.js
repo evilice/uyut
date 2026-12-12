@@ -1,6 +1,7 @@
 // Выводит набор результатов доменных правил для проверки под разными TZ.
 // Запускается дочерним процессом из timezone-matrix.test.js; не является
 // тестом сам по себе.
+import { getStartCandidates } from '../../src/domain/availability.js';
 import {
   evaluateStart,
   startGrid,
@@ -54,6 +55,21 @@ const scenarios = [
 ];
 
 const output = {
+  availability: getStartCandidates({
+    date: '2026-12-07',
+    service,
+    resource: { id: 'workshop' },
+    workingHours,
+    blocks: [{ startsAt: at('14:00'), endsAt: at('15:00'), kind: 'repair' }],
+    busy: [{
+      startsAt: at('14:00'),
+      endsAt: at('16:00'),
+      occupiedStartsAt: at('13:30'),
+      occupiedEndsAt: at('16:30'),
+    }],
+    people: 2,
+    now: at('10:00'),
+  }),
   day: localDayBounds('2026-12-07'),
   date: parseDateOnly('2026-12-31'),
   grid: startGrid('2026-12-07'),

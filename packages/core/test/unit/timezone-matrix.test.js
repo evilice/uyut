@@ -31,6 +31,9 @@ test('доменные правила одинаковы при TZ=UTC, Europe/S
   assert.deepEqual(outputs[0].scenarios[0].reasons, ['resource_busy']);
   assert.deepEqual(outputs[0].scenarios[1].reasons, ['outside_hours']);
   assert.equal(outputs[0].scenarios[2].available, true);
+  assert.equal(outputs[0].availability.length, 15);
+  assert.deepEqual(outputs[0].availability[2].reasons, ['buffer'], 'старт 12:00');
+  assert.deepEqual(outputs[0].availability.at(-1).reasons, [], 'старт 18:00');
 });
 
 test('IANA-зона с переходами: сутки 23 и 25 часов считаются календарём', () => {
