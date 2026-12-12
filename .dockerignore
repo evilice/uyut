@@ -13,7 +13,6 @@ apps/worker/test
 packages/core/test
 packages/max/test
 packages/*/README.md
-content
 opencode.jsonc
 .htaccess
 

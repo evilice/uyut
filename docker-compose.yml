@@ -114,6 +114,17 @@ services:
     command: ["node", "packages/core/src/db/cli.js", "migrate"]
     logging: *default-logging
 
+  seed:
+    image: uyut-app:${IMAGE_TAG:-latest}
+    profiles: ["tools"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-uyut}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD не задан в .env}@db:5432/${POSTGRES_DB:-uyut}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["node", "packages/core/src/db/cli.js", "seed"]
+    logging: *default-logging
+
   app:
     build: .
     image: uyut-app:${IMAGE_TAG:-latest}

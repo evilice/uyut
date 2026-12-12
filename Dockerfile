@@ -14,6 +14,7 @@ COPY packages/max ./packages/max
 COPY apps/api ./apps/api
 COPY apps/worker ./apps/worker
 COPY apps/web/ ./public/
+COPY content ./content
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \

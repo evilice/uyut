@@ -40,7 +40,8 @@ CLI. HTTP-слой заявок в MAX не ходит.
 | `packages/core/src/db/app-url.js` | Проверка `APP_DATABASE_URL`: роль `uyut_app` и все `user`-параметры (TD-006) |
 | `packages/core/src/db/roles.js` | Роль приложения `uyut_app`: пароль, права, идемпотентный провижининг (TD-006) |
 | `packages/core/src/db/reset.js` | Пересоздание схемы `public` для dev/test |
-| `packages/core/src/db/cli.js` | `npm run db:migrate`, `db:reset`, `db:whoami` |
+| `packages/core/src/db/seed.js` | SQL сида каталога услуг, настройка `seed.version` |
+| `packages/core/src/db/cli.js` | `npm run db:migrate`, `db:reset`, `db:seed`, `db:whoami` |
 | `packages/core/migrations/` | Нумерованные SQL-миграции, только вперёд |
 | `packages/core/test/` | Integration-тесты и helper тестовой БД |
 
@@ -120,6 +121,7 @@ docker compose exec app sh -c 'test -z "${POSTGRES_PASSWORD:-}" && echo owner-cr
 ```bash
 docker compose up -d --wait db       # локальная БД (в .env заданы POSTGRES_PASSWORD и POSTGRES_APP_PASSWORD)
 npm run db:migrate            # миграции + роль uyut_app; повторный запуск безопасен
+npm run db:seed               # каталог услуг из content/workshops.json; идемпотентен
 npm run db:whoami             # кем подключено приложение: user/superuser
 ALLOW_DB_RESET=1 npm run db:reset  # пересоздать схему public и применить миграции
 npm test                      # unit/API-тесты, БД не нужна
@@ -128,6 +130,9 @@ TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run tes
 
 `db:migrate` требует `POSTGRES_APP_PASSWORD` и выставляет пароль роли
 `uyut_app`; без него команда падает до применения миграций.
+`db:seed` работает под `DATABASE_URL` владельца, создаёт «Мастерскую», услуги
+и рабочие часы и не перезаписывает изменённые владельцем поля. Путь к каталогу
+переопределяется `WORKSHOPS_FILE` (по умолчанию `content/workshops.json`).
 `db:reset` удаляет данные и всегда требует явного `ALLOW_DB_RESET=1`.
 `test:db` не читает `.env`: `TEST_DATABASE_URL` передаётся явно, имя БД должно
 оканчиваться на `test`, `test_tNN` или `test_audit` — отдельная БД

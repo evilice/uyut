@@ -70,6 +70,7 @@ docker compose config -q
 docker compose up -d --wait db               # PostgreSQL + создание тестовой БД
 ./deploy/init-letsencrypt.sh          # сборка, сертификат, HTTPS
 docker compose --profile tools run --rm --no-deps migrate
+docker compose --profile tools run --rm --no-deps seed   # каталог услуг, идемпотентно
 docker compose up -d --wait worker    # outbox → MAX после появления схемы
 curl https://uyutengels.ru/api/health
 ```
@@ -139,7 +140,7 @@ HTTPS. Если проверять через compose, валидная заяв
 - `stop_grace_period: 30s` — `app` завершает активные запросы, `worker` —
   текущую пачку outbox.
 - Образ тегируется `uyut-app:${IMAGE_TAG:-latest}` и общий для
-  `app`/`worker`/`migrate`; rollback — по тегу.
+  `app`/`worker`/`migrate`/`seed`; rollback — по тегу.
 
 ## PostgreSQL
 
@@ -148,6 +149,7 @@ HTTPS. Если проверять через compose, валидная заяв
 ```bash
 docker compose up -d --wait db
 docker compose --profile tools run --rm --no-deps migrate
+docker compose --profile tools run --rm --no-deps seed
 TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run test:db
 ```
 
@@ -159,6 +161,9 @@ TEST_DATABASE_URL=postgres://uyut:change-me@127.0.0.1:5432/uyut_test npm run tes
 - Миграции на сервере запускаются сервисом `migrate` внутри образа `app`
   (там есть `packages/core` и `pg`), а не через host-Node. Пароль роли
   приложения выставляет `db:migrate` из `POSTGRES_APP_PASSWORD`.
+- Сид каталога услуг — сервис `seed` того же образа; он идемпотентен и читает
+  `content/workshops.json`, который теперь копируется в образ. Повторный
+  запуск не перезаписывает правки владельца, а печатает расхождения.
 - Тестовая БД создаётся init-скриптом только при первом создании тома
   `pgdata`. Если том уже был создан без неё, выполнить
   `docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" "$POSTGRES_TEST_DB"'`
@@ -606,6 +611,8 @@ Let's Encrypt продлевает за 30 дней до истечения. Н�
    IMAGE_TAG=$TAG docker compose build app
    # Если в релизе есть новые миграции — до переключения app:
    IMAGE_TAG=$TAG docker compose --profile tools run --rm --no-deps migrate
+   # Обновить каталог услуг; повторный запуск не перезаписывает правки владельца:
+   IMAGE_TAG=$TAG docker compose --profile tools run --rm --no-deps seed
    IMAGE_TAG=$TAG docker compose up -d --no-deps app worker
    ```
 

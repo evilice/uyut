@@ -10,6 +10,7 @@
   "workshops": [
     {
       "title": "Объёмная трендовая ваза",
+      "slug": "obemnaya-trendovaya-vaza",
       "age": "7+",
       "duration": "2,5 часа",
       "price": 2500,
@@ -26,6 +27,7 @@
     },
     {
       "title": "Объёмная конфетница из гипса",
+      "slug": "obemnaya-konfetnitsa-iz-gipsa",
       "age": "7+",
       "duration": "2 часа",
       "price": 2000,
@@ -42,6 +44,7 @@
     },
     {
       "title": "Детская композиция из нобилиса",
+      "slug": "detskaya-kompozitsiya-iz-nobilisa",
       "age": "4+",
       "duration": "1–1,5 часа",
       "price": 1300,
@@ -58,6 +61,7 @@
     },
     {
       "title": "Композиция из нобилиса для взрослых",
+      "slug": "kompozitsiya-iz-nobilisa-dlya-vzroslykh",
       "age": "12+",
       "duration": "2 часа",
       "price": 2500,
@@ -74,6 +78,7 @@
     },
     {
       "title": "Новогодняя живопись на холсте для детей и взрослых",
+      "slug": "novogodnyaya-zhivopis-na-kholste-dlya-detey-i-vzroslykh",
       "age": "4+",
       "duration": "1,5–2 часа",
       "price": 1300,
@@ -91,6 +96,7 @@
     },
     {
       "title": "Ароматическая свеча и аромасаше",
+      "slug": "aromaticheskaya-svecha-i-aromasashe",
       "age": "7+",
       "duration": "1,5 часа",
       "price": 2000,
@@ -108,6 +114,7 @@
     },
     {
       "title": "Объёмная новогодняя картина",
+      "slug": "obemnaya-novogodnyaya-kartina",
       "age": "7+",
       "duration": "2 часа",
       "price": 1700,
@@ -124,6 +131,7 @@
     },
     {
       "title": "Роспись имбирных пряников",
+      "slug": "rospis-imbirnykh-pryanikov",
       "age": "4+",
       "duration": "1 час",
       "price": 1200,
@@ -140,6 +148,7 @@
     },
     {
       "title": "Роспись фужеров: новогодний набор",
+      "slug": "rospis-fuzherov-novogodniy-nabor",
       "age": "14+",
       "duration": "1,5–2 часа",
       "price": 2000,
@@ -156,6 +165,7 @@
     },
     {
       "title": "Новогодняя стеклянная мозаика для детей и взрослых",
+      "slug": "novogodnyaya-steklyannaya-mozaika-dlya-detey-i-vzroslykh",
       "age": "4+",
       "duration": "1–1,5 часа",
       "price": 800,
@@ -172,6 +182,7 @@
     },
     {
       "title": "Ночник «Волшебная Луна»",
+      "slug": "nochnik-volshebnaya-luna",
       "age": "10+",
       "duration": "1,5–2 часа",
       "price": 2500,
@@ -189,6 +200,7 @@
     },
     {
       "title": "Интерьерная картина с текстурной пастой и поталью",
+      "slug": "interernaya-kartina-s-teksturnoy-pastoy-i-potalyu",
       "age": "10+",
       "duration": "2 часа",
       "price": 1600,
@@ -205,6 +217,7 @@
     },
     {
       "title": "Объёмная картина Лимоны и ягоды",
+      "slug": "obemnaya-kartina-limony-i-yagody",
       "age": "10+",
       "duration": "1,5–2 часа",
       "price": 1600,
@@ -221,6 +234,7 @@
     },
     {
       "title": "Картина Чебурашка",
+      "slug": "kartina-cheburashka",
       "age": "5+",
       "duration": "1,5–2 часа",
       "price": 1500,
@@ -241,6 +255,7 @@
     },
     {
       "title": "Картина торт",
+      "slug": "kartina-tort",
       "age": "10+",
       "duration": "1,5–2 часа",
       "price": 2000,
@@ -257,6 +272,7 @@
     },
     {
       "title": "Дофаминовое зеркало",
+      "slug": "dofaminovoe-zerkalo",
       "age": "7+",
       "duration": "2 часа",
       "price": 1500,
@@ -277,6 +293,7 @@
     },
     {
       "title": "Стеклянная мозаика для детей",
+      "slug": "steklyannaya-mozaika-dlya-detey",
       "age": "4+",
       "duration": "1,5 часа",
       "price": 800,
@@ -297,6 +314,7 @@
     },
     {
       "title": "Стеклянная мозаика для взрослых",
+      "slug": "steklyannaya-mozaika-dlya-vzroslykh",
       "age": "12+",
       "duration": "2 часа",
       "price": 1500,
@@ -313,6 +331,7 @@
     },
     {
       "title": "Роспись морских камней",
+      "slug": "rospis-morskikh-kamney",
       "age": "5+",
       "duration": "1 час",
       "price": 500,
@@ -332,6 +351,7 @@
     },
     {
       "title": "Роспись неваляшки",
+      "slug": "rospis-nevalyashki",
       "age": "12+",
       "duration": "2 часа",
       "price": 2000,
@@ -348,6 +368,7 @@
     },
     {
       "title": "Ваза с лимонами и ягодами",
+      "slug": "vaza-s-limonami-i-yagodami",
       "age": "12+",
       "duration": "2–2,5 часа",
       "price": 2500,
@@ -364,6 +385,7 @@
     },
     {
       "title": "Свеча и аромасаше",
+      "slug": "svecha-i-aromasashe",
       "age": "7+",
       "duration": "2 часа",
       "price": 2000,
@@ -384,6 +406,7 @@
     },
     {
       "title": "Ночник Луна",
+      "slug": "nochnik-luna",
       "age": "12+",
       "duration": "2 часа",
       "price": 2500,
@@ -400,6 +423,7 @@
     },
     {
       "title": "Роспись шопера или футболки",
+      "slug": "rospis-shopera-ili-futbolki",
       "age": "7+",
       "duration": "1,5–2 часа",
       "price": 1500,
@@ -420,6 +444,7 @@
     },
     {
       "title": "Роспись гипсового подноса",
+      "slug": "rospis-gipsovogo-podnosa",
       "age": "10+",
       "duration": "2 часа",
       "price": 1500,
@@ -436,6 +461,7 @@
     },
     {
       "title": "Дубайский шоколад",
+      "slug": "dubayskiy-shokolad",
       "age": "5+",
       "duration": "1,5 часа",
       "price": 2000,
@@ -456,6 +482,7 @@
     },
     {
       "title": "Живопись акрилом на холсте",
+      "slug": "zhivopis-akrilom-na-kholste",
       "age": "5+",
       "duration": "1,5–2 часа",
       "price": 1300,
@@ -476,6 +503,7 @@
     },
     {
       "title": "Роспись фужеров",
+      "slug": "rospis-fuzherov",
       "age": "14+",
       "duration": "1,5–2 часа",
       "price": 1700,
@@ -492,6 +520,7 @@
     },
     {
       "title": "Орешки со сгущёнкой",
+      "slug": "oreshki-so-sgushchenkoy",
       "age": "7+",
       "duration": "2 часа",
       "price": 1500,
@@ -512,6 +541,7 @@
     },
     {
       "title": "Декор для дома из гипса со свечой",
+      "slug": "dekor-dlya-doma-iz-gipsa-so-svechoy",
       "age": "10+",
       "duration": "2 часа",
       "price": 2500,
@@ -528,6 +558,7 @@
     },
     {
       "title": "Регулярные занятия по живописи",
+      "slug": "regulyarnye-zanyatiya-po-zhivopisi",
       "age": "4–14 лет",
       "duration": "1,5 часа",
       "price": 900,
@@ -548,6 +579,7 @@
     },
     {
       "title": "Курс по основам академического рисунка и живописи",
+      "slug": "kurs-po-osnovam-akademicheskogo-risunka-i-zhivopisi",
       "age": "от 10 лет",
       "duration": "1 час",
       "price": 600,

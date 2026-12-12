@@ -46,7 +46,7 @@ FILTER_BUTTON_RE = re.compile(r'<button[^>]*\bclass="work-filter"[^>]*\bdata-fil
 DEFAULT_FILTER_RE = re.compile(r'<div[^>]*\bid="workFilters"[^>]*\bdata-default-filter="([^"]+)"')
 CARD_TAGS_RE = re.compile(r'<article class="work-card"[^>]*\bdata-tags="([^"]*)"')
 
-REQUIRED = ("title", "age", "duration", "price", "category", "description", "steps", "result", "image")
+REQUIRED = ("slug", "title", "age", "duration", "price", "category", "description", "steps", "result", "image")
 TEXT_FIELDS = ("title", "age", "duration", "description", "result", "image")
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
@@ -122,10 +122,16 @@ def validate(data, manifest):
         fail("workshops должен быть непустым массивом")
 
     seen = set()
+    seen_slugs = set()
     for n, w in enumerate(workshops):
         missing = [k for k in REQUIRED if k not in w]
         if missing:
             fail(f"запись {n}: нет полей {missing}")
+        if not isinstance(w["slug"], str) or not SLUG_RE.fullmatch(w["slug"]):
+            fail(f"запись {n}: некорректный slug {w['slug']!r}")
+        if w["slug"] in seen_slugs:
+            fail(f"дубль slug: {w['slug']!r}")
+        seen_slugs.add(w["slug"])
         for field in TEXT_FIELDS:
             if not isinstance(w[field], str) or not w[field].strip():
                 fail(f"запись {n}: {field} должен быть непустой строкой")
