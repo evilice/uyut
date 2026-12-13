@@ -1,6 +1,6 @@
 # US-03 / T-03. Сервис доступности и публичный/админский DTO
 
-Статус: `ready`  
+Статус: `done`  
 Зависит от: T-01, T-02  
 Блокирует: T-04, US-11/T-02, US-18/T-01.
 
@@ -40,3 +40,37 @@
 
 - `AvailabilityQuery`, `PublicAvailability`, `AdminAvailability` фиксируются в
   `packages/core/src/domain/dto.js`.
+
+## Закрытие (2026-12-13)
+
+- `getAvailability(query, { pool, audience, now })` в
+  `packages/core/src/services/availability.js`: валидация запроса и аудитории
+  (422 `AvailabilityServiceError`), разрешение `resourceId` по единственному
+  ресурсу услуги (несколько ресурсов — 422 `resource_required`), снимок дня
+  `loadDayContext` (T-02), расчёт `getStartCandidates` (T-01), проекции
+  `toPublicAvailability`/`toAdminAvailability` из `domain/dto.js`.
+- Публичный DTO: `date`, `serviceId`, `slots[{startsAt, status: free/busy}]`,
+  `alternatives`; слот сверх вместимости клиенту показывается занятым.
+  Админский DTO: `resourceId`, `people`, причины уровня дня и слота,
+  `overCapacity`, `conflicts` со ссылками на заявку (`requestId` + интервал)
+  и блокировку (`blockId`, `kind`). Привязка конфликтов — теми же примитивами
+  и в том же порядке, что `evaluateStart` (`blockReason` экспортирован).
+- Отключённая/архивная/битая услуга — `service_unavailable` во всех слотах
+  (не 404); целиком прошедший день — пустая выдача, `past` только у админа;
+  404 — неизвестные услуга/ресурс и услуга без связи с ресурсом. Ошибки БД
+  пробрасываются (`DatabaseError` → 503 адаптером, как в `apps/api/errors.js`).
+  Расчёт не пишет в БД и не кэширует; HTTP не монтируется.
+- `alternatives` в обоих DTO — пустой список до T-04; проекции пробрасывают
+  готовые альтернативы своей аудитории.
+- Проверки: `packages/core/test/unit/availability-dto.test.js` (маппинг,
+  точные ключи, security-скан JSON, валидация, аудитория, `DB_UNAVAILABLE`)
+  и `packages/core/test/availability-service.test.js` (реальная БД:
+  занятость и ссылки на заявку, блокировки, отключённая/архивная услуга,
+  прошедшая дата, 404/422, разрешение `resourceId`, сверх вместимости,
+  согласованность аудиторий, отсутствие записей и аудита).
+  `npm test` — 357/357, `npm run test:db` — 504/504.
+- Независимое ревью 2026-12-13: блокеров нет. Остаточный техдолг — TD-055
+  (условный): `slotConflicts` структурно повторяет проверки `evaluateStart`;
+  чинить при изменении правил конфликтов в US-04+. Границы для T-05:
+  `now` ровно в локальную полночь, частично прошедший день на сервисе,
+  слот с несколькими конфликтами.

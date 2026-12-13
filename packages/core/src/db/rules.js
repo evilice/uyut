@@ -46,6 +46,13 @@ export async function lockServiceById(executor, id) {
   return rows[0] ?? null;
 }
 
+// Чтение услуги без FOR UPDATE: маршрутизация доступности (US-03/T-03)
+// читает услугу и не должна конкурировать с записью правил.
+export async function loadServiceById(executor, id) {
+  const { rows } = await run(executor, 'SELECT * FROM services WHERE id = $1', [id]);
+  return rows[0] ?? null;
+}
+
 export async function loadServiceResourceIds(executor, serviceId) {
   const { rows } = await run(
     executor,

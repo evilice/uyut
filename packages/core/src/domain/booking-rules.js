@@ -141,7 +141,9 @@ function effectiveWindows(workingHours, weekday) {
   return windows;
 }
 
-function blockReason(kind) {
+// Экспортируется для проекции конфликтов админского DTO (US-03/T-03):
+// причина блокировки должна определяться в одном месте.
+export function blockReason(kind) {
   return CLOSED_BLOCK_KINDS.has(kind) ? REASON.CLOSED : REASON.RESOURCE_BUSY;
 }
 
