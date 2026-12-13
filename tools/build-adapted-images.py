@@ -47,10 +47,10 @@ TABLE = {
     "guests": {f"assets/guests/uyut_g_{i:02d}.webp": (384, 176) for i in range(1, 7)},
     "about": {
         "assets/about/entrance.jpg": (1120, 362),
-        "assets/about/facade-evening.jpg": (547, 362),
-        "assets/about/sign-interior.jpg": (547, 362),
         "assets/about/mirror-logo.jpg": (547, 362),
-        "assets/about/mirror-chair.jpg": (547, 362),
+        "assets/about/pictures.webp": (547, 362),
+        "assets/about/plane.webp": (547, 362),
+        "assets/about/elka.webp": (547, 362),
     },
     "cert": {"assets/gift-certificate-original.jpg": (460, 362)},
     "logo": {"assets/logo-original-crop.jpg": (245, 176)},
@@ -158,6 +158,9 @@ def main():
     parser.add_argument("--only", default=None,
                         help="пересобрать только группы через запятую (например, guests); "
                              "остальные записи manifest.json сохраняются")
+    parser.add_argument("--keep-missing", action="store_true",
+                        help="в выбранных группах сохранять записи manifest.json для исходников, "
+                             "которых нет на диске (фото группы не менялись, архив не возвращали)")
     args = parser.parse_args()
 
     manifest_path = os.path.join(WEB, OUT, "manifest.json")
@@ -182,6 +185,13 @@ def main():
                 resolved[(group, src)] = path
             else:
                 missing.append(src)
+    kept = {}
+    if missing and args.keep_missing:
+        if not os.path.exists(manifest_path):
+            parser.error("для --keep-missing нужен существующий manifest.json")
+        prev_all = json.load(open(manifest_path, encoding="utf-8"))
+        kept = {src: prev_all[src] for src in missing if src in prev_all}
+        missing = [src for src in missing if src not in kept]
     if missing:
         print("build-adapted-images: нет исходников (они не хранятся в репозитории,\n"
               "верните их из архива в указанные пути или передайте --source-dir):",
@@ -210,6 +220,9 @@ def main():
         out_dir = os.path.join(WEB, OUT, group)
         os.makedirs(out_dir, exist_ok=True)
         for src, (css_max, css_mobile) in sources.items():
+            if src in kept:
+                manifest[src] = kept[src]
+                continue
             abspath = resolved[(group, src)]
             im = normalize(abspath)
             base = os.path.splitext(os.path.basename(src))[0]
