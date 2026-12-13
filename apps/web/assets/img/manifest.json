@@ -1072,84 +1072,6 @@
    }
   ]
  },
- "assets/about/facade-evening.jpg": {
-  "source": "assets/about/facade-evening.jpg",
-  "natural": [
-   960,
-   1280
-  ],
-  "css_max": 547,
-  "css_mobile": 362,
-  "grid": [
-   {
-    "webp": {
-     "path": "assets/img/about/facade-evening-724.webp",
-     "bytes": 33466,
-     "w": 724,
-     "h": 965
-    },
-    "avif": {
-     "path": "assets/img/about/facade-evening-724.avif",
-     "bytes": 17286,
-     "w": 724,
-     "h": 965
-    }
-   },
-   {
-    "webp": {
-     "path": "assets/img/about/facade-evening-960.webp",
-     "bytes": 53832,
-     "w": 960,
-     "h": 1280
-    },
-    "avif": {
-     "path": "assets/img/about/facade-evening-960.avif",
-     "bytes": 29556,
-     "w": 960,
-     "h": 1280
-    }
-   }
-  ]
- },
- "assets/about/sign-interior.jpg": {
-  "source": "assets/about/sign-interior.jpg",
-  "natural": [
-   1280,
-   960
-  ],
-  "css_max": 547,
-  "css_mobile": 362,
-  "grid": [
-   {
-    "webp": {
-     "path": "assets/img/about/sign-interior-724.webp",
-     "bytes": 40302,
-     "w": 724,
-     "h": 543
-    },
-    "avif": {
-     "path": "assets/img/about/sign-interior-724.avif",
-     "bytes": 20745,
-     "w": 724,
-     "h": 543
-    }
-   },
-   {
-    "webp": {
-     "path": "assets/img/about/sign-interior-1094.webp",
-     "bytes": 82090,
-     "w": 1094,
-     "h": 820
-    },
-    "avif": {
-     "path": "assets/img/about/sign-interior-1094.avif",
-     "bytes": 41889,
-     "w": 1094,
-     "h": 820
-    }
-   }
-  ]
- },
  "assets/about/mirror-logo.jpg": {
   "source": "assets/about/mirror-logo.jpg",
   "natural": [
@@ -1189,41 +1111,119 @@
    }
   ]
  },
- "assets/about/mirror-chair.jpg": {
-  "source": "assets/about/mirror-chair.jpg",
+ "assets/about/pictures.webp": {
+  "source": "assets/about/pictures.webp",
   "natural": [
-   960,
-   1280
+   1920,
+   1440
   ],
   "css_max": 547,
   "css_mobile": 362,
   "grid": [
    {
     "webp": {
-     "path": "assets/img/about/mirror-chair-724.webp",
-     "bytes": 45274,
+     "path": "assets/img/about/pictures-724.webp",
+     "bytes": 43382,
      "w": 724,
-     "h": 965
+     "h": 543
     },
     "avif": {
-     "path": "assets/img/about/mirror-chair-724.avif",
-     "bytes": 24228,
+     "path": "assets/img/about/pictures-724.avif",
+     "bytes": 23847,
      "w": 724,
-     "h": 965
+     "h": 543
     }
    },
    {
     "webp": {
-     "path": "assets/img/about/mirror-chair-960.webp",
-     "bytes": 72808,
-     "w": 960,
-     "h": 1280
+     "path": "assets/img/about/pictures-1094.webp",
+     "bytes": 84652,
+     "w": 1094,
+     "h": 820
     },
     "avif": {
-     "path": "assets/img/about/mirror-chair-960.avif",
-     "bytes": 40477,
-     "w": 960,
-     "h": 1280
+     "path": "assets/img/about/pictures-1094.avif",
+     "bytes": 43500,
+     "w": 1094,
+     "h": 820
+    }
+   }
+  ]
+ },
+ "assets/about/plane.webp": {
+  "source": "assets/about/plane.webp",
+  "natural": [
+   1920,
+   1216
+  ],
+  "css_max": 547,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/about/plane-724.webp",
+     "bytes": 44388,
+     "w": 724,
+     "h": 459
+    },
+    "avif": {
+     "path": "assets/img/about/plane-724.avif",
+     "bytes": 24426,
+     "w": 724,
+     "h": 459
+    }
+   },
+   {
+    "webp": {
+     "path": "assets/img/about/plane-1094.webp",
+     "bytes": 90154,
+     "w": 1094,
+     "h": 693
+    },
+    "avif": {
+     "path": "assets/img/about/plane-1094.avif",
+     "bytes": 45922,
+     "w": 1094,
+     "h": 693
+    }
+   }
+  ]
+ },
+ "assets/about/elka.webp": {
+  "source": "assets/about/elka.webp",
+  "natural": [
+   1920,
+   1440
+  ],
+  "css_max": 547,
+  "css_mobile": 362,
+  "grid": [
+   {
+    "webp": {
+     "path": "assets/img/about/elka-724.webp",
+     "bytes": 52658,
+     "w": 724,
+     "h": 543
+    },
+    "avif": {
+     "path": "assets/img/about/elka-724.avif",
+     "bytes": 28594,
+     "w": 724,
+     "h": 543
+    }
+   },
+   {
+    "webp": {
+     "path": "assets/img/about/elka-1094.webp",
+     "bytes": 110116,
+     "w": 1094,
+     "h": 820
+    },
+    "avif": {
+     "path": "assets/img/about/elka-1094.avif",
+     "bytes": 55763,
+     "w": 1094,
+     "h": 820
     }
    }
   ]

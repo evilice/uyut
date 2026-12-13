@@ -28,7 +28,13 @@ python3 tools/build-catalog.py           # карточки из workshops.json 
 ```
 
 Одну группу можно пересобрать, не возвращая остальные исходники: `--only` сохраняет
-записи других групп в `manifest.json`.
+записи других групп в `manifest.json`. Если внутри выбранной группы меняются не все
+фото, `--keep-missing` сохраняет записи недостающих исходников из текущего
+`manifest.json` (варианты этих фото не перекодируются):
+
+```bash
+python3 tools/build-adapted-images.py --source-dir ~/Downloads --only about --keep-missing
+```
 
 ```bash
 python3 tools/build-adapted-images.py --source-dir ~/Downloads --only guests
