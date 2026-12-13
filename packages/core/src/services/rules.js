@@ -10,11 +10,13 @@
 import { appendAudit, hashAuditInput } from '../db/audit.js';
 import { withTransaction } from '../db/pool.js';
 import {
+  clockFromDb,
   mapCalendarBlock,
+  mapCalendarBlockAvailability,
   mapResource,
   mapService,
   mapSetting,
-  mapWorkingHours,
+  mapWorkingHoursWindow,
 } from '../db/mappers.js';
 import {
   archiveServiceRow,
@@ -42,7 +44,6 @@ import {
 } from '../db/rules.js';
 import { evaluateStart, isServiceAvailable, startGrid } from '../domain/booking-rules.js';
 import {
-  formatTimeOfDay,
   localDayBounds,
   parseDateOnly,
   parseInstant,
@@ -208,11 +209,6 @@ function normalizeClock(value, field) {
     invalid(RULES_ERROR.WORKING_HOURS_INVALID, field, 'Время должно быть в формате HH:MM.');
   }
   return `${match[1]}:${match[2]}`;
-}
-
-function clockFromDb(value) {
-  const minutes = parseTimeOfDay(value);
-  return minutes === null ? String(value) : formatTimeOfDay(minutes);
 }
 
 function normalizePrice(value) {
@@ -663,27 +659,6 @@ function settingAuditSnapshot(row) {
   };
 }
 
-function workingHoursDto(row) {
-  return {
-    ...mapWorkingHours(row),
-    opensAt: clockFromDb(row.opens_at),
-    closesAt: clockFromDb(row.closes_at),
-  };
-}
-
-// Для расчёта доступности заметка и автор блокировки не нужны: это свободный
-// текст, который не должен попасть в публичный снимок US-03.
-function calendarBlockAvailabilityDto(row) {
-  const block = mapCalendarBlock(row);
-  return {
-    id: block.id,
-    resourceId: block.resourceId,
-    startsAt: block.startsAt,
-    endsAt: block.endsAt,
-    kind: block.kind,
-  };
-}
-
 // Снимок правил для US-03: что можно бронировать, когда и на сколько.
 // Занятость (bookings) сюда не входит — её читает отдельный запрос доступности.
 // REPEATABLE READ даёт всем частям снимка одно состояние при конкурентной
@@ -724,8 +699,8 @@ export async function getBookingRules(resourceId, date, { pool } = {}) {
         ...mapService(row),
         resourceIds: row.resource_ids,
       })),
-      workingHours: hourRows.map(workingHoursDto),
-      blocks: blockRows.map(calendarBlockAvailabilityDto),
+      workingHours: hourRows.map(mapWorkingHoursWindow),
+      blocks: blockRows.map(mapCalendarBlockAvailability),
       settings: settingRows.map(mapSetting),
     };
   });
@@ -988,7 +963,7 @@ export async function setWorkingHours(resourceId, windows, { pool, actor, role }
     const rows = await loadWorkingHours(client, resourceId);
     return {
       resourceId,
-      windows: rows.filter((row) => row.active).map(workingHoursDto),
+      windows: rows.filter((row) => row.active).map(mapWorkingHoursWindow),
       changed: removed.length > 0 || added.length > 0,
       added: added.length,
       removed: removed.length,

@@ -2,13 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  clockFromDb,
   mapAuditEvent,
+  mapBookingBusy,
   mapCalendarBlock,
+  mapCalendarBlockAvailability,
   mapResource,
   mapService,
   mapSetting,
   mapSettingVersion,
   mapWorkingHours,
+  mapWorkingHoursWindow,
 } from '../../src/db/mappers.js';
 
 test('mapService сохраняет версию, флаги и архивацию', () => {
@@ -97,6 +101,71 @@ test('mapWorkingHours и mapCalendarBlock не теряют интервалы �
   assert.equal(block.kind, 'day_off');
   assert.equal(block.startsAt, '2026-12-31T20:00:00.000Z');
   assert.equal(block.endsAt, '2027-01-01T20:00:00.000Z');
+});
+
+test('clockFromDb и mapWorkingHoursWindow нормализуют время к HH:MM', () => {
+  assert.equal(clockFromDb('11:00:00'), '11:00');
+  assert.equal(clockFromDb('18:00'), '18:00');
+  assert.equal(clockFromDb('не время'), 'не время');
+
+  const window = mapWorkingHoursWindow({
+    id: '33333333-3333-3333-3333-333333333333',
+    resource_id: '22222222-2222-2222-2222-222222222222',
+    day_of_week: 2,
+    opens_at: '11:00:00',
+    closes_at: '18:00:00',
+    active: true,
+    created_at: null,
+    updated_at: null,
+  });
+  assert.equal(window.opensAt, '11:00');
+  assert.equal(window.closesAt, '18:00');
+  assert.equal(window.dayOfWeek, 2);
+  assert.equal(window.active, true);
+});
+
+test('mapCalendarBlockAvailability отбрасывает заметку и автора', () => {
+  const mapped = mapCalendarBlockAvailability({
+    id: '44444444-4444-4444-4444-444444444444',
+    resource_id: '22222222-2222-2222-2222-222222222222',
+    starts_at: new Date('2026-12-15T08:00:00.000Z'),
+    ends_at: new Date('2026-12-15T09:00:00.000Z'),
+    kind: 'personal',
+    note: 'личная заметка',
+    created_by: 'owner',
+    created_at: new Date('2026-12-02T00:00:00.000Z'),
+  });
+  assert.deepEqual(mapped, {
+    id: '44444444-4444-4444-4444-444444444444',
+    resourceId: '22222222-2222-2222-2222-222222222222',
+    startsAt: '2026-12-15T08:00:00.000Z',
+    endsAt: '2026-12-15T09:00:00.000Z',
+    kind: 'personal',
+  });
+});
+
+test('mapBookingBusy отдаёт интервалы и ссылки без адреса', () => {
+  const mapped = mapBookingBusy({
+    starts_at: new Date('2026-12-15T10:00:00.000Z'),
+    ends_at: new Date('2026-12-15T12:00:00.000Z'),
+    occupied_starts_at: new Date('2026-12-15T09:30:00.000Z'),
+    occupied_ends_at: new Date('2026-12-15T12:30:00.000Z'),
+    service_id: '22222222-2222-2222-2222-222222222222',
+    request_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    people: 4,
+    address: 'Маяковского 47а',
+    created_by: 'admin',
+    price_snapshot: '1500.00',
+  });
+  assert.deepEqual(mapped, {
+    startsAt: '2026-12-15T10:00:00.000Z',
+    endsAt: '2026-12-15T12:00:00.000Z',
+    occupiedStartsAt: '2026-12-15T09:30:00.000Z',
+    occupiedEndsAt: '2026-12-15T12:30:00.000Z',
+    serviceId: '22222222-2222-2222-2222-222222222222',
+    requestId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    people: 4,
+  });
 });
 
 test('mapSetting и mapSettingVersion сохраняют JSON и версию', () => {

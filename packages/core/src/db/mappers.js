@@ -2,6 +2,7 @@
 // Один источник имён полей: SQL-схема snake_case → camelCase домена.
 // Функции чистые и не ходят в БД, поэтому проверяются unit-тестами.
 import { isNoResponse, isPossibleDuplicate } from '../domain/request-search.js';
+import { formatTimeOfDay, parseTimeOfDay } from '../domain/time.js';
 
 function timestamp(value) {
   if (value === null || value === undefined) return null;
@@ -54,6 +55,21 @@ export function mapWorkingHours(row) {
   };
 }
 
+// Тип time PostgreSQL приходит как 'HH:MM:SS'; домен и API работают с 'HH:MM'.
+export function clockFromDb(value) {
+  const minutes = parseTimeOfDay(value);
+  return minutes === null ? String(value) : formatTimeOfDay(minutes);
+}
+
+// Рабочие часы снимка доступности: время нормализовано к 'HH:MM'.
+export function mapWorkingHoursWindow(row) {
+  return {
+    ...mapWorkingHours(row),
+    opensAt: clockFromDb(row.opens_at),
+    closesAt: clockFromDb(row.closes_at),
+  };
+}
+
 export function mapCalendarBlock(row) {
   return {
     id: row.id,
@@ -64,6 +80,33 @@ export function mapCalendarBlock(row) {
     note: row.note,
     createdBy: row.created_by,
     createdAt: timestamp(row.created_at),
+  };
+}
+
+// Для расчёта доступности заметка и автор блокировки не нужны: это свободный
+// текст, который не должен попасть в публичный снимок US-03. Общая проекция
+// getBookingRules и loadDayContext (TD-049): расходиться им нельзя.
+export function mapCalendarBlockAvailability(row) {
+  return {
+    id: row.id,
+    resourceId: row.resource_id,
+    startsAt: timestamp(row.starts_at),
+    endsAt: timestamp(row.ends_at),
+    kind: row.kind,
+  };
+}
+
+// Занятость дня (US-03/T-02): только интервалы, буферы и ссылки для админского
+// разбора конфликта. Адрес выезда — ПДн, в выборку доступности не входит.
+export function mapBookingBusy(row) {
+  return {
+    startsAt: timestamp(row.starts_at),
+    endsAt: timestamp(row.ends_at),
+    occupiedStartsAt: timestamp(row.occupied_starts_at),
+    occupiedEndsAt: timestamp(row.occupied_ends_at),
+    serviceId: row.service_id,
+    requestId: row.request_id,
+    people: row.people,
   };
 }
 

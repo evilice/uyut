@@ -1,6 +1,6 @@
 # US-03 / T-02. SQL-выборка занятости и блокировок
 
-Статус: `ready`  
+Статус: `done`  
 Зависит от: US-01/T-02, T-01, US-04/T-01 (схема `bookings`)  
 Блокирует: T-03, US-04/T-03, US-12/T-01.
 
@@ -51,3 +51,23 @@
   `(resource_id, starts_at, ends_at)` отдельной миграцией.
 - Для `bookings` аналогичный индекс и `EXCLUDE`-ограничение появляются в
   `US-04/T-01`; здесь только читать готовую схему.
+
+## Закрытие (2026-12-13)
+
+- `loadDayContext(resourceId, date, { pool })` в
+  `packages/core/src/db/availability.js`: один REPEATABLE READ-снимок, как у
+  `getBookingRules`; конфигурация читается теми же функциями `db/rules.js`
+  (TD-049 закрыт), занятость — одним запросом `buildDayBusyQuery`/`loadDayBusy`
+  по GiST-индексу EXCLUDE-ограничения (то же выражение `tstzrange` и предикат
+  `status = 'confirmed'`).
+- Проекции блокировок, часов и занятости — общие мапперы
+  (`mapCalendarBlockAvailability`, `mapWorkingHoursWindow`, `mapBookingBusy`);
+  `getBookingRules` переведён на них, чтобы снимки не расходились.
+- Проверки: `packages/core/test/availability-query.test.js` (границы дня,
+  полночь, буферы, pending, блокировки, ПДн, согласованность с
+  `getBookingRules`, EXPLAIN на 40k броней) и unit-тесты мапперов.
+- `resource: null` при отсутствии ресурса; валидация UUID/даты и 404/422 —
+  на сервисе US-03/T-03.
+- Остаточный техдолг ревью: TD-054 (условный) — переиспользуемые загрузчики
+  читают `note` блокировки `SELECT *` в память, проекция отбрасывает его до
+  снимка; в очередь не входит до срабатывания триггера.
